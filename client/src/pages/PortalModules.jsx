@@ -1,0 +1,2206 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Activity,
+  AlertCircle,
+  AlertTriangle,
+  Award,
+  BookOpen,
+  BookOpenCheck,
+  BookText,
+  BriefcaseBusiness,
+  Calendar,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  Clock,
+  Coffee,
+  Copy,
+  Database,
+  DoorOpen,
+  FileCheck2,
+  FileText,
+  Filter,
+  GraduationCap,
+  HeartHandshake,
+  Layers,
+  Lock,
+  Megaphone,
+  Plus,
+  QrCode,
+  Search,
+  Send,
+  Shield,
+  ShieldAlert,
+  Sparkles,
+  Trash2,
+  TrendingUp,
+  User,
+  Users,
+  Video
+} from 'lucide-react';
+import axios from 'axios';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { fadeUp, staggerChildren, cardHover, easing } from '../animations';
+import CircularProgress from '../components/CircularProgress';
+import AnimatedNumber from '../components/AnimatedNumber';
+import TiltCard from '../components/TiltCard';
+import InteractiveMap from '../components/InteractiveMap';
+import LectureViewerModal from '../components/LectureViewerModal';
+import Modal from '../components/Modal';
+
+const API_BASE = import.meta.env.VITE_API_URL || '/api';
+const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+function api(token) {
+  return axios.create({ baseURL: API_BASE, headers: { Authorization: `Bearer ${token}` } });
+}
+
+export function ModuleFrame({ eyebrow, title, description, children, activeNav = '' }) {
+  const { user } = useAuth();
+  return (
+    <div className="page-shell module-page">
+      <header className="module-topbar container">
+        <Link to="/dashboard" className="brand-wrap">
+          <div className="brand-mark">CP</div>
+          <div className="brand-text">
+            <span className="brand-title">CampusPulse</span>
+            <span className="brand-tag">AI Platform</span>
+          </div>
+        </Link>
+        <nav className="module-nav" aria-label="Campus modules">
+          <Link to="/dashboard">Dashboard</Link>
+          <Link to="/profile">Profile</Link>
+          <Link to="/notices">Notices</Link>
+          <Link to="/notifications">Alerts</Link>
+          <Link to="/resources">Resources</Link>
+          <Link to="/library">Library</Link>
+          <Link to="/timetable">Timetable</Link>
+          <Link to="/attendance">Attendance</Link>
+          <Link to="/events">Events</Link>
+          <Link to="/support">Support</Link>
+          <Link to="/dining">Dining</Link>
+          <Link to="/certificates">Certificates</Link>
+          <Link to="/campus-map">Map</Link>
+          {user?.role === 'admin' && <Link to="/admin">Admin</Link>}
+        </nav>
+        <div className="module-topbar-actions">
+          <Link to="/assistant" className="link-btn primary small">
+            <Sparkles size={14} /> Campus AI
+          </Link>
+        </div>
+      </header>
+
+      <main className="container module-content">
+        <motion.div
+          className="module-title"
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: easing.standard }}
+        >
+          <span className="eyebrow alt">{eyebrow}</span>
+          <h1>{title}</h1>
+          <p>{description}</p>
+        </motion.div>
+        {children}
+      </main>
+    </div>
+  );
+}
+
+function LoadingMessage({ error }) {
+  if (error) return <div className="error-banner">{error}</div>;
+  return (
+    <div className="loading-shell glass-panel">
+      <div className="loading-spinner" />
+      <span>Loading live campus data…</span>
+    </div>
+  );
+}
+
+// -------------------------------------------------------------
+// 1. NOTICES PAGE (Section 14)
+// -------------------------------------------------------------
+export function NoticesPage() {
+  const [notices, setNotices] = useState([]);
+  const [error, setError] = useState('');
+  const [filterAudience, setFilterAudience] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    const loadNotices = () =>
+      axios
+        .get(`${API_BASE}/announcements`)
+        .then(({ data }) => {
+          setNotices(data.data);
+          setError('');
+        })
+        .catch(() => setError('Could not load college notices. Please refresh and try again.'));
+    loadNotices();
+    const interval = window.setInterval(loadNotices, 30000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  const filteredNotices = useMemo(() => {
+    return notices.filter((notice) => {
+      const matchesAudience = filterAudience === 'all' || notice.audience === filterAudience || !notice.audience;
+      const matchesSearch =
+        !searchQuery ||
+        notice.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        notice.content.toLowerCase().includes(searchQuery.toLowerCase());
+      return matchesAudience && matchesSearch;
+    });
+  }, [notices, filterAudience, searchQuery]);
+
+  return (
+    <ModuleFrame
+      eyebrow="Official Communication"
+      title="Notices & Announcements"
+      description="The official verified college notices, administrative updates, and academic directives."
+    >
+      {error ? (
+        <LoadingMessage error={error} />
+      ) : (
+        <>
+          <div className="module-toolbar">
+            <div className="search-input-wrap">
+              <Search size={16} />
+              <input
+                type="search"
+                placeholder="Search official notices…"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search notices"
+              />
+            </div>
+            <div className="filter-pills" role="tablist" aria-label="Audience filter">
+              {['all', 'students', 'faculty'].map((aud) => (
+                <button
+                  key={aud}
+                  type="button"
+                  className={`filter-pill ${filterAudience === aud ? 'active' : ''}`}
+                  onClick={() => setFilterAudience(aud)}
+                >
+                  {aud.charAt(0).toUpperCase() + aud.slice(1)}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <motion.div
+            className="notice-list"
+            variants={staggerChildren}
+            initial="hidden"
+            animate="visible"
+          >
+            {filteredNotices.map((notice) => (
+              <motion.article
+                className="notice-card glass-panel"
+                key={notice.id}
+                variants={fadeUp}
+              >
+                <div className="notice-icon">
+                  <Megaphone size={19} />
+                </div>
+                <div className="notice-copy">
+                  <div className="notice-meta">
+                    <span className="pill muted">{notice.audience || 'all campus'}</span>
+                    <time>
+                      <Clock size={12} /> {new Date(notice.createdAt).toLocaleString()}
+                    </time>
+                  </div>
+                  <h2>{notice.title}</h2>
+                  <p>{notice.content}</p>
+                </div>
+              </motion.article>
+            ))}
+            {!filteredNotices.length && (
+              <div className="empty-state glass-panel">
+                <Megaphone size={32} />
+                <h3>No notices match your criteria</h3>
+                <p>Check back shortly or change your search filter.</p>
+              </div>
+            )}
+          </motion.div>
+        </>
+      )}
+    </ModuleFrame>
+  );
+}
+
+// -------------------------------------------------------------
+// 2. PROFILE PAGE
+// -------------------------------------------------------------
+export function ProfilePage() {
+  const { token } = useAuth();
+  const [profile, setProfile] = useState(null);
+  const [courses, setCourses] = useState([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    Promise.all([api(token).get('/profile'), api(token).get('/courses')])
+      .then(([profileResponse, courseResponse]) => {
+        setProfile(profileResponse.data.user);
+        setCourses(courseResponse.data.data);
+      })
+      .catch(() => setError('Could not load your student profile.'));
+  }, [token]);
+
+  return (
+    <ModuleFrame
+      eyebrow="Your Campus Identity"
+      title="Student Profile & Enrollment"
+      description="Personal academic records, department credentials, and verified course enrollment."
+    >
+      {error ? (
+        <LoadingMessage error={error} />
+      ) : !profile ? (
+        <LoadingMessage />
+      ) : (
+        <div className="profile-layout">
+          <section className="profile-card glass-panel">
+            <div className="profile-avatar">
+              {profile.name
+                .split(' ')
+                .map((part) => part[0])
+                .join('')
+                .slice(0, 2)}
+            </div>
+            <span className="pill">{profile.role}</span>
+            <h2>{profile.name}</h2>
+            <p className="profile-dept">{profile.department}</p>
+            <p className="profile-dept">{profile.college || 'JECRC University'}</p>
+
+            <div className="profile-facts">
+              <div>
+                <span>College ID</span>
+                <strong>{profile.studentId || 'Faculty / Staff'}</strong>
+              </div>
+              <div>
+                <span>Admission Batch</span>
+                <strong>{profile.admissionBatch || '2025-26'} · {profile.academicYear || '2026-2027'}</strong>
+              </div>
+              <div>
+                <span>Semester / Division</span>
+                <strong>{profile.semester || 'III'} · {profile.division || 'A'}</strong>
+              </div>
+              <div>
+                <span>Application ID</span>
+                <strong>{profile.applicationId || '-'}</strong>
+              </div>
+              <div>
+                <span>Father / Mother</span>
+                <strong>{profile.fatherName || '-'} / {profile.motherName || '-'}</strong>
+              </div>
+              <div>
+                <span>Date of Birth</span>
+                <strong>{profile.dateOfBirth || '-'}</strong>
+              </div>
+              <div>
+                <span>Address</span>
+                <strong>{profile.permanentAddress || profile.city || '-'}</strong>
+              </div>
+              <div>
+                <span>Aadhaar (masked)</span>
+                <strong>{profile.aadhaarNumber ? `XXXX XXXX ${String(profile.aadhaarNumber).replace(/\s/g, '').slice(-4)}` : '-'}</strong>
+              </div>
+              <div>
+                <span>Fee Status</span>
+                <strong className="text-success">{profile.feeSummary?.status || 'Not available'} · ₹{profile.feeSummary?.outstanding ?? 0} due</strong>
+              </div>
+              <div>
+                <span>Academic Session</span>
+                <strong>{profile.academicSummary?.session || 'July-Dec 2026-2027'}</strong>
+              </div>
+              <div>
+                <span>Email</span>
+                <strong>{profile.email}</strong>
+              </div>
+              <div>
+                <span>Phone</span>
+                <strong>{profile.phone || '+1 (555) 234-8900'}</strong>
+              </div>
+              <div>
+                <span>Status</span>
+                <strong className="text-success">Active · Enrolled</strong>
+              </div>
+            </div>
+
+            <div className="profile-actions-strip">
+              <Link to="/certificates" className="secondary-btn small wide">
+                <Award size={15} /> View Academic Credentials
+              </Link>
+            </div>
+          </section>
+
+          <section className="panel-card glass-panel profile-courses">
+            <div className="admin-form-heading">
+              <BookOpenCheck size={19} />
+              <h2>Enrolled Courses & Credits ({courses.length})</h2>
+            </div>
+            <div className="profile-course-list">
+              {courses.map((course) => (
+                <article className="profile-course" key={course.id}>
+                  <span className="course-code">{course.code}</span>
+                  <div className="profile-course-details">
+                    <strong>{course.name}</strong>
+                    <span>{course.credits} Credits · Department of {course.department?.name || 'Computer Science'}</span>
+                  </div>
+                  <span className="pill tiny muted">Current Sem</span>
+                </article>
+              ))}
+              {!courses.length && (
+                <div className="empty-inline">No courses are registered on this account yet.</div>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+    </ModuleFrame>
+  );
+}
+
+// -------------------------------------------------------------
+// 3. TIMETABLE PAGE (Section 11)
+// -------------------------------------------------------------
+export function TimetablePage() {
+  const { token, user } = useAuth();
+  const [entries, setEntries] = useState([]);
+  const [selectedDay, setSelectedDay] = useState('All days');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const loadTimetable = () =>
+      api(token)
+        .get('/timetable')
+        .then(({ data }) => {
+          setEntries(data.data);
+          setError('');
+        })
+        .catch(() => setError('Could not load your class timetable.'));
+    loadTimetable();
+    const interval = window.setInterval(loadTimetable, 30000);
+    return () => window.clearInterval(interval);
+  }, [token]);
+
+  const days = useMemo(() => ['All days', ...new Set(entries.map((entry) => entry.day))], [entries]);
+
+  const visibleEntries = useMemo(
+    () =>
+      entries
+        .filter((entry) => selectedDay === 'All days' || entry.day === selectedDay)
+        .sort((a, b) => WEEK.indexOf(a.day) - WEEK.indexOf(b.day) || a.slot.localeCompare(b.slot)),
+    [entries, selectedDay]
+  );
+
+  // Check for potential schedule conflict
+  const hasConflict = useMemo(() => {
+    const slots = {};
+    for (const e of visibleEntries) {
+      const key = `${e.day}-${e.slot}`;
+      if (slots[key]) return true;
+      slots[key] = true;
+    }
+    return false;
+  }, [visibleEntries]);
+
+  return (
+    <ModuleFrame
+      eyebrow="Academic Schedule"
+      title="Class Timetable"
+      description={`${user?.department || 'Computer Science'} • schedule, classrooms, faculty, and timings.`}
+    >
+      {error ? (
+        <LoadingMessage error={error} />
+      ) : (
+        <>
+          {hasConflict && (
+            <div className="warning-banner" role="alert">
+              <AlertTriangle size={17} />
+              <span>Warning: Multiple class sessions share overlapping time slots on this schedule.</span>
+            </div>
+          )}
+
+          <div className="module-toolbar">
+            <div className="filter-pills" role="tablist" aria-label="Filter timetable by day">
+              {days.map((day) => (
+                <button
+                  key={day}
+                  type="button"
+                  className={`filter-pill ${selectedDay === day ? 'active' : ''}`}
+                  onClick={() => setSelectedDay(day)}
+                >
+                  {day}
+                </button>
+              ))}
+            </div>
+            <span className="live-label">
+              <span className="live-dot" /> Live Campus Schedule
+            </span>
+          </div>
+
+          <motion.div
+            className="timetable-grid"
+            variants={staggerChildren}
+            initial="hidden"
+            animate="visible"
+          >
+            {visibleEntries.map((entry) => (
+              <motion.article
+                className="class-card glass-panel"
+                key={entry.id}
+                variants={fadeUp}
+                whileHover={{ y: -3 }}
+                transition={{ duration: 0.2 }}
+              >
+                <div className="class-card-top">
+                  <div className="class-time">
+                    <Clock size={14} />
+                    <span>{entry.slot}</span>
+                  </div>
+                  <span className="pill tiny muted">{entry.day}</span>
+                </div>
+
+                <h2>{entry.course?.name || 'Class'}</h2>
+                <span className="course-code">{entry.course?.code || 'COURSE'}</span>
+
+                <div className="class-details">
+                  <span className="class-detail-item">
+                    <DoorOpen size={14} /> Room {entry.room}
+                  </span>
+                  <span className="class-detail-item">
+                    <User size={14} /> {entry.faculty?.name || 'Assigned Faculty'}
+                  </span>
+                </div>
+              </motion.article>
+            ))}
+            {!visibleEntries.length && (
+              <div className="empty-state glass-panel">
+                <Calendar size={32} />
+                <h3>No classes scheduled for this day</h3>
+                <p>Select another day or enjoy your self-study time.</p>
+              </div>
+            )}
+          </motion.div>
+        </>
+      )}
+    </ModuleFrame>
+  );
+}
+
+// -------------------------------------------------------------
+// 4. RESOURCES PAGE
+// -------------------------------------------------------------
+export function ResourcesPage() {
+  const { token } = useAuth();
+  const [resources, setResources] = useState([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    api(token)
+      .get('/resources')
+      .then(({ data }) => setResources(data.data))
+      .catch(() => setError('Could not load campus resources.'));
+  }, [token]);
+
+  const iconMap = {
+    Calendar: CalendarDays,
+    Library: BookText,
+    Briefcase: BriefcaseBusiness,
+    Award: Award
+  };
+
+  return (
+    <ModuleFrame
+      eyebrow="Campus Essentials"
+      title="Academic Resources & Services"
+      description="Central directory of student portals, lab environments, repositories, and official toolkits."
+    >
+      {error ? (
+        <LoadingMessage error={error} />
+      ) : (
+        <motion.div
+          className="resource-grid"
+          variants={staggerChildren}
+          initial="hidden"
+          animate="visible"
+        >
+          {resources.map((resource) => {
+            const Icon = iconMap[resource.icon] || BookOpenCheck;
+            return (
+              <motion.article
+                className="resource-card glass-panel"
+                key={resource.id}
+                variants={fadeUp}
+              >
+                <div className="resource-icon">
+                  <Icon size={22} />
+                </div>
+                <div className="resource-copy">
+                  <span className="pill muted">{resource.category}</span>
+                  <h2>{resource.title}</h2>
+                  <p>{resource.summary}</p>
+                </div>
+                <a
+                  href={resource.link}
+                  className="link-btn secondary small"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open Service
+                </a>
+              </motion.article>
+            );
+          })}
+          {!resources.length && (
+            <div className="empty-state glass-panel">No campus resources are listed.</div>
+          )}
+        </motion.div>
+      )}
+    </ModuleFrame>
+  );
+}
+
+// -------------------------------------------------------------
+// 5. NOTIFICATIONS PAGE
+// -------------------------------------------------------------
+export function NotificationsPage() {
+  const { token } = useAuth();
+  const [notifications, setNotifications] = useState([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    api(token)
+      .get('/notifications')
+      .then(({ data }) => setNotifications(data.data))
+      .catch(() => setError('Could not load notifications.'));
+  }, [token]);
+
+  return (
+    <ModuleFrame
+      eyebrow="Personal Alerts"
+      title="Notifications & Service Alerts"
+      description="Real-time alerts regarding examinations, course submissions, schedule changes, and campus updates."
+    >
+      {error ? (
+        <LoadingMessage error={error} />
+      ) : (
+        <motion.div
+          className="notice-list"
+          variants={staggerChildren}
+          initial="hidden"
+          animate="visible"
+        >
+          {notifications.map((notification) => (
+            <motion.article
+              className="notice-card glass-panel"
+              key={notification.id}
+              variants={fadeUp}
+            >
+              <div className="notice-icon">
+                <Megaphone size={19} />
+              </div>
+              <div className="notice-copy">
+                <div className="notice-meta">
+                  <span className="pill">{notification.type || 'alert'}</span>
+                  <time>
+                    <Clock size={12} /> {new Date(notification.createdAt).toLocaleString()}
+                  </time>
+                </div>
+                <h2>{notification.title}</h2>
+                <p>{notification.message}</p>
+              </div>
+            </motion.article>
+          ))}
+          {!notifications.length && (
+            <div className="empty-state glass-panel">
+              <Megaphone size={32} />
+              <h3>All caught up</h3>
+              <p>You have no pending notifications at the moment.</p>
+            </div>
+          )}
+        </motion.div>
+      )}
+    </ModuleFrame>
+  );
+}
+
+// -------------------------------------------------------------
+// 6. LIBRARY & RECORDED LECTURES (Section 10)
+// -------------------------------------------------------------
+export function LibraryPage() {
+  const { token } = useAuth();
+  const [items, setItems] = useState([]);
+  const [error, setError] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeCategory, setActiveCategory] = useState('All');
+  const [selectedLecture, setSelectedLecture] = useState(null);
+
+  // Curated recorded lectures with attendance recommendation
+  const recordedLectures = [
+    {
+      id: 'lec-1',
+      title: 'State Space Search & A* Optimizations',
+      course: 'Advanced AI & Machine Learning',
+      faculty: 'Dr. Eleanor Vance',
+      duration: '48 mins',
+      date: 'Yesterday',
+      summary: 'Detailed step-through of admissible heuristics, branching factors, and dynamic state-space pruning algorithms.',
+      attendanceFlag: 'Missed in person (94% course average)'
+    },
+    {
+      id: 'lec-2',
+      title: 'Database Transactions & ACID Isolation Levels',
+      course: 'Distributed Database Systems',
+      faculty: 'Prof. Marcus Brody',
+      duration: '52 mins',
+      date: '3 days ago',
+      summary: 'In-depth review of concurrency anomalies, snapshot isolation, 2-phase locking, and distributed commit protocols.',
+      attendanceFlag: null
+    },
+    {
+      id: 'lec-3',
+      title: 'Cloud Security Architecture & Zero Trust',
+      course: 'Cybersecurity & Systems',
+      faculty: 'Dr. Alicia Chen',
+      duration: '42 mins',
+      date: 'Last week',
+      summary: 'Principles of identity-based microsegmentation, mutual TLS, and federated authorization pipelines.',
+      attendanceFlag: null
+    }
+  ];
+
+  useEffect(() => {
+    api(token)
+      .get('/library')
+      .then(({ data }) => setItems(data.data))
+      .catch(() => setError('Could not load library records.'));
+  }, [token]);
+
+  const categories = ['All', 'Computer Science', 'Mathematics', 'Electronics', 'Journals'];
+
+  const filteredItems = useMemo(() => {
+    return items.filter((item) => {
+      const matchCat = activeCategory === 'All' || item.category === activeCategory;
+      const matchSearch =
+        !searchQuery ||
+        item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        item.location.toLowerCase().includes(searchQuery.toLowerCase());
+      return matchCat && matchSearch;
+    });
+  }, [items, activeCategory, searchQuery]);
+
+  return (
+    <ModuleFrame
+      eyebrow="Digital Knowledge Hub"
+      title="Digital Library & Lecture Vault"
+      description="Borrow academic textbooks, read journals, and review high-definition recorded lecture sessions."
+    >
+      {error ? (
+        <LoadingMessage error={error} />
+      ) : (
+        <>
+          {/* Missed Lecture Recommendation Alert */}
+          <div className="recommendation-panel glass-panel">
+            <div className="recommendation-badge">
+              <Sparkles size={16} /> Recommended For You
+            </div>
+            <div className="recommendation-content">
+              <div>
+                <h3>Catch up on "State Space Search & A* Optimizations"</h3>
+                <p>
+                  Our attendance radar noted you were excused from Wednesday's session. The full recording and class notes are ready.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="primary-btn small"
+                onClick={() => setSelectedLecture(recordedLectures[0])}
+              >
+                <Video size={15} /> Watch Recording (48m)
+              </button>
+            </div>
+          </div>
+
+          {/* Recorded Lectures Strip */}
+          <section className="recorded-lectures-section">
+            <div className="section-header">
+              <h2>Recorded Lecture Archives</h2>
+              <span className="live-label">
+                <span className="live-dot" /> High Definition Video & Audio
+              </span>
+            </div>
+
+            <div className="lecture-cards-grid">
+              {recordedLectures.map((lec) => (
+                <article className="lecture-card glass-panel" key={lec.id}>
+                  <div className="lecture-card-cover" onClick={() => setSelectedLecture(lec)}>
+                    <div className="lecture-play-circle">
+                      <Video size={20} />
+                    </div>
+                    <span className="lecture-duration-tag">{lec.duration}</span>
+                  </div>
+                  <div className="lecture-card-content">
+                    <span className="pill tiny muted">{lec.course}</span>
+                    <h3>{lec.title}</h3>
+                    <div className="lecture-author-row">
+                      <span>{lec.faculty}</span>
+                      <span>{lec.date}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="link-btn secondary small"
+                      onClick={() => setSelectedLecture(lec)}
+                    >
+                      Open Lecture Viewer
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          {/* Book Catalog */}
+          <section className="library-books-section">
+            <div className="module-toolbar">
+              <div className="search-input-wrap">
+                <Search size={16} />
+                <input
+                  type="search"
+                  placeholder="Search catalog by title, author, or rack..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label="Search library books"
+                />
+              </div>
+              <div className="filter-pills" role="tablist">
+                {categories.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    className={`filter-pill ${activeCategory === cat ? 'active' : ''}`}
+                    onClick={() => setActiveCategory(cat)}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <motion.div
+              className="resource-grid"
+              variants={staggerChildren}
+              initial="hidden"
+              animate="visible"
+            >
+              {filteredItems.map((item) => (
+                <motion.article
+                  className="resource-card glass-panel"
+                  key={item.id}
+                  variants={fadeUp}
+                >
+                  <div className="resource-icon">
+                    <BookText size={22} />
+                  </div>
+                  <div className="resource-copy">
+                    <span className="pill muted">{item.category}</span>
+                    <h2>{item.title}</h2>
+                    <p>Shelf Location: {item.location}</p>
+                  </div>
+                  <div className="meta-row tiny">
+                    <span
+                      className={`pill tiny ${
+                        item.availability === 'Available' ? 'success' : 'muted'
+                      }`}
+                    >
+                      {item.availability}
+                    </span>
+                    <span>
+                      {item.dueDate
+                        ? `Due: ${new Date(item.dueDate).toLocaleDateString()}`
+                        : 'No active due date'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="link-btn secondary small"
+                    onClick={() => alert(`Reserved "${item.title}" for collection at the front desk.`)}
+                  >
+                    Reserve Copy
+                  </button>
+                </motion.article>
+              ))}
+              {!filteredItems.length && (
+                <div className="empty-state glass-panel">No library items match this filter.</div>
+              )}
+            </motion.div>
+          </section>
+
+          {/* Lecture Viewer Modal */}
+          <LectureViewerModal
+            isOpen={!!selectedLecture}
+            onClose={() => setSelectedLecture(null)}
+            lecture={selectedLecture}
+          />
+        </>
+      )}
+    </ModuleFrame>
+  );
+}
+
+// -------------------------------------------------------------
+// 7. ADMISSIONS PAGE
+// -------------------------------------------------------------
+export function AdmissionsPage() {
+  const { token } = useAuth();
+  const [cycles, setCycles] = useState([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    api(token)
+      .get('/admissions')
+      .then(({ data }) => setCycles(data.data))
+      .catch(() => setError('Could not load admissions information.'));
+  }, [token]);
+
+  return (
+    <ModuleFrame
+      eyebrow="Academic Intake"
+      title="Admissions & Program Enrollment"
+      description="Track enrollment cycles, requirements, eligibility deadlines, and departmental reviews."
+    >
+      {error ? (
+        <LoadingMessage error={error} />
+      ) : (
+        <motion.div
+          className="resource-grid"
+          variants={staggerChildren}
+          initial="hidden"
+          animate="visible"
+        >
+          {cycles.map((entry) => (
+            <motion.article
+              className="resource-card glass-panel"
+              key={entry.id}
+              variants={fadeUp}
+            >
+              <div className="resource-icon">
+                <Award size={22} />
+              </div>
+              <div className="resource-copy">
+                <span className="pill">{entry.status}</span>
+                <h2>{entry.title}</h2>
+                <p>{entry.description}</p>
+              </div>
+              <div className="meta-row tiny">
+                <span>{entry.category}</span>
+                <span>
+                  {entry.deadline
+                    ? `Deadline: ${new Date(entry.deadline).toLocaleDateString()}`
+                    : 'Open cycle'}
+                </span>
+              </div>
+            </motion.article>
+          ))}
+          {!cycles.length && (
+            <div className="empty-state glass-panel">Admission cycles are not published yet.</div>
+          )}
+        </motion.div>
+      )}
+    </ModuleFrame>
+  );
+}
+
+// -------------------------------------------------------------
+// 8. PLACEMENTS PAGE (Section 16)
+// -------------------------------------------------------------
+export function PlacementsPage() {
+  const { token } = useAuth();
+  const [drives, setDrives] = useState([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    api(token)
+      .get('/placements')
+      .then(({ data }) => setDrives(data.data))
+      .catch(() => setError('Could not load placement drives.'));
+  }, [token]);
+
+  return (
+    <ModuleFrame
+      eyebrow="Career Services"
+      title="Campus Placements & Internships"
+      description="On-campus recruiting drives, enterprise interview schedules, and career counseling."
+    >
+      {error ? (
+        <LoadingMessage error={error} />
+      ) : (
+        <motion.div
+          className="resource-grid"
+          variants={staggerChildren}
+          initial="hidden"
+          animate="visible"
+        >
+          {drives.map((drive) => (
+            <motion.article
+              className="resource-card glass-panel"
+              key={drive.id}
+              variants={fadeUp}
+            >
+              <div className="resource-icon">
+                <BriefcaseBusiness size={22} />
+              </div>
+              <div className="resource-copy">
+                <span className="pill muted">{drive.type}</span>
+                <h2>{drive.company}</h2>
+                <strong className="text-primary">{drive.role}</strong>
+                <p>{drive.description}</p>
+              </div>
+              <div className="meta-row tiny">
+                <span>Location: {drive.location}</span>
+                <span>
+                  Apply by: {drive.applyBy ? new Date(drive.applyBy).toLocaleDateString() : 'Rolling'}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="primary-btn small"
+                onClick={() => alert(`Applied to ${drive.company} for ${drive.role}. Application submitted.`)}
+              >
+                Submit Application
+              </button>
+            </motion.article>
+          ))}
+          {!drives.length && (
+            <div className="empty-state glass-panel">No placement opportunities are active right now.</div>
+          )}
+        </motion.div>
+      )}
+    </ModuleFrame>
+  );
+}
+
+// -------------------------------------------------------------
+// 9. ATTENDANCE & QR CODE SESSION (Section 11)
+// -------------------------------------------------------------
+export function AttendancePage() {
+  const { token, user } = useAuth();
+  const [attendance, setAttendance] = useState(null);
+  const [courses, setCourses] = useState([]);
+  const [code, setCode] = useState('');
+  const [courseId, setCourseId] = useState('');
+  const [room, setRoom] = useState('');
+  const [session, setSession] = useState(null);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [timeLeft, setTimeLeft] = useState(900); // 15 mins = 900s
+  const [copied, setCopied] = useState(false);
+
+  const loadStudentAttendance = useCallback(async () => {
+    const { data } = await api(token).get('/attendance/mine');
+    setAttendance(data.data);
+  }, [token]);
+
+  useEffect(() => {
+    if (user?.role === 'student') {
+      loadStudentAttendance().catch(() => setError('Could not load your attendance record.'));
+      const interval = window.setInterval(() => {
+        loadStudentAttendance().catch(() => setError('Could not refresh your attendance record.'));
+      }, 30000);
+      return () => window.clearInterval(interval);
+    } else {
+      api(token)
+        .get('/courses')
+        .then(({ data }) => {
+          setCourses(data.data);
+          if (data.data.length) setCourseId(data.data[0].id);
+        })
+        .catch(() => setError('Could not load your assigned courses.'));
+    }
+  }, [loadStudentAttendance, token, user?.role]);
+
+  // Session timer countdown
+  useEffect(() => {
+    if (!session) return;
+    setTimeLeft(900);
+    const timer = setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [session]);
+
+  const markAttendance = async (event) => {
+    event.preventDefault();
+    setError('');
+    setMessage('');
+    try {
+      const { data } = await api(token).post('/attendance/verify', {
+        code: code.trim().toUpperCase()
+      });
+      setMessage(data.message || 'Attendance verified successfully.');
+      setCode('');
+      await loadStudentAttendance();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not verify this attendance code.');
+    }
+  };
+
+  const createSession = async (event) => {
+    event.preventDefault();
+    setError('');
+    setMessage('');
+    try {
+      const { data } = await api(token).post('/attendance/sessions', { courseId, room });
+      setSession(data.data);
+      setMessage('Attendance session activated. Share code or QR with the class.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not start attendance session.');
+    }
+  };
+
+  const copyCode = () => {
+    if (!session?.code) return;
+    navigator.clipboard.writeText(session.code);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const minutes = Math.floor(timeLeft / 60);
+  const seconds = timeLeft % 60;
+  const timeFormatted = `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
+
+  return (
+    <ModuleFrame
+      eyebrow="Verified Records"
+      title="Attendance & Check-in"
+      description="Review personal class attendance percentage or initialize an expiring QR session."
+    >
+      {error && <div className="error-banner module-alert">{error}</div>}
+      {message && <div className="success-banner module-alert">{message}</div>}
+
+      {user?.role === 'student' ? (
+        <>
+          <div className="attendance-hero glass-panel">
+            <CircularProgress
+              value={attendance?.summary?.percentage || 0}
+              size={120}
+              strokeWidth={10}
+              color="var(--primary)"
+              sublabel="Attendance"
+            />
+            <div className="attendance-hero-copy">
+              <span className="eyebrow alt">Official Record</span>
+              <h2>Overall Attendance Status</h2>
+              <p>
+                <strong>{attendance?.summary?.present || 0}</strong> attended out of{' '}
+                <strong>{attendance?.summary?.total || 0}</strong> registered lectures.
+              </p>
+              <div className="attendance-status-tags">
+                <span className="pill success">
+                  <CheckCircle2 size={13} /> Good Academic Standing
+                </span>
+                <span className="pill muted">Threshold: 75%</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="attendance-layout">
+            <form className="form-card glass-panel" onSubmit={markAttendance}>
+              <h2>Verify Class Check-in</h2>
+              <p>
+                Enter the expiring 8-character session code presented on the classroom display.
+              </p>
+              <label htmlFor="attendance-code">Verification Code</label>
+              <div className="input-group">
+                <QrCode size={18} />
+                <input
+                  id="attendance-code"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="e.g. CPS-9481"
+                  required
+                  maxLength={12}
+                  style={{ textTransform: 'uppercase' }}
+                />
+              </div>
+              <button className="primary-btn wide" type="submit" disabled={!code.trim()}>
+                Verify & Submit Attendance
+              </button>
+            </form>
+
+            <section className="panel-card glass-panel">
+              <div className="section-header">
+                <h2>Recent Class Sessions</h2>
+                <span className="pill tiny muted">Last 10 records</span>
+              </div>
+              <div className="attendance-record-list">
+                {(attendance?.sessions || []).map((record) => (
+                  <div className="attendance-record" key={record.sessionId}>
+                    <div className="attendance-record-info">
+                      <strong>{record.course?.name || 'Class'}</strong>
+                      <span>
+                        <Clock size={12} /> {new Date(record.date).toLocaleString()} · Room {record.room}
+                      </span>
+                    </div>
+                    <span
+                      className={`status-pill ${
+                        record.status === 'present' ? 'present' : 'absent'
+                      }`}
+                    >
+                      {record.status === 'present' ? '✓ Present' : '✕ Absent'}
+                    </span>
+                  </div>
+                ))}
+                {!attendance?.sessions?.length && (
+                  <div className="empty-inline">Your verified class sessions will appear here.</div>
+                )}
+              </div>
+            </section>
+          </div>
+        </>
+      ) : (
+        <div className="attendance-layout">
+          <form className="form-card glass-panel" onSubmit={createSession}>
+            <h2>Launch Attendance Session</h2>
+            <p>
+              Codes automatically expire after 15 minutes and strictly validate against enrolled student rosters.
+            </p>
+            <label htmlFor="attendance-course">Select Course</label>
+            <select
+              id="attendance-course"
+              value={courseId}
+              onChange={(e) => setCourseId(e.target.value)}
+              required
+            >
+              {courses.map((course) => (
+                <option value={course.id} key={course.id}>
+                  {course.code} — {course.name}
+                </option>
+              ))}
+            </select>
+            <label htmlFor="attendance-room">Classroom / Lab</label>
+            <input
+              id="attendance-room"
+              value={room}
+              onChange={(e) => setRoom(e.target.value)}
+              placeholder="e.g. CS-Lab 204"
+              required
+            />
+            <button className="primary-btn wide" type="submit" disabled={!courses.length}>
+              Generate Expiring QR Code
+            </button>
+          </form>
+
+          {session ? (
+            <section className="content-card glass-panel session-code">
+              <div className="session-timer-header">
+                <span className="live-label">
+                  <span className="live-dot" /> Session Active
+                </span>
+                <span className="session-countdown">
+                  <Clock size={14} /> Expires in <strong>{timeFormatted}</strong>
+                </span>
+              </div>
+
+              <div className="session-code-display">
+                <h2>{session.code}</h2>
+                <button
+                  type="button"
+                  className="icon-button"
+                  onClick={copyCode}
+                  aria-label="Copy attendance code"
+                  title="Copy code"
+                >
+                  {copied ? <Check size={18} /> : <Copy size={18} />}
+                </button>
+              </div>
+
+              {session.qrCode && (
+                <div className="qr-image-wrapper">
+                  <img src={session.qrCode} alt="Attendance QR code" className="qr-image" />
+                </div>
+              )}
+              <p className="session-instruction">
+                Project this QR or 8-digit token to the classroom. Students must verify from their accounts.
+              </p>
+            </section>
+          ) : (
+            <section className="content-card glass-panel answer-card">
+              <Shield size={36} className="text-primary" />
+              <h2>Cryptographic Class Check-in</h2>
+              <p>
+                Each attendance session is bound to course enrollment, timestamped, and protected against unauthorized token sharing.
+              </p>
+            </section>
+          )}
+        </div>
+      )}
+    </ModuleFrame>
+  );
+}
+
+// -------------------------------------------------------------
+// 10. ADMIN PAGE & STUDENT SUCCESS RADAR (Section 12)
+// -------------------------------------------------------------
+export function AdminPage() {
+  const { token } = useAuth();
+  const [students, setStudents] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [courses, setCourses] = useState([]);
+  const [departments, setDepartments] = useState([]);
+  const [noticeForm, setNoticeForm] = useState({ title: '', content: '', audience: 'all' });
+  const [courseForm, setCourseForm] = useState({
+    name: '',
+    code: '',
+    departmentId: '',
+    credits: 3,
+    facultyId: ''
+  });
+  const [classForm, setClassForm] = useState({
+    day: 'Monday',
+    slot: '09:00-10:00',
+    courseId: '',
+    facultyId: '',
+    room: ''
+  });
+  const [noticeMessage, setNoticeMessage] = useState('');
+  const [error, setError] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  const [selectedRiskStudent, setSelectedRiskStudent] = useState(null);
+
+  useEffect(() => {
+    Promise.all([
+      api(token).get('/admin/students'),
+      api(token).get('/admin/users'),
+      api(token).get('/courses'),
+      api(token).get('/departments')
+    ])
+      .then(([studentResponse, userResponse, courseResponse, departmentResponse]) => {
+        setStudents(studentResponse.data.data);
+        setUsers(userResponse.data.data);
+        setCourses(courseResponse.data.data);
+        setDepartments(departmentResponse.data.data);
+        setCourseForm((previous) => ({
+          ...previous,
+          departmentId: previous.departmentId || departmentResponse.data.data[0]?.id || ''
+        }));
+        setClassForm((previous) => ({
+          ...previous,
+          courseId: previous.courseId || courseResponse.data.data[0]?.id || '',
+          facultyId:
+            previous.facultyId ||
+            userResponse.data.data.find((person) => person.role === 'faculty')?.id ||
+            ''
+        }));
+        setError('');
+      })
+      .catch((err) =>
+        setError(err.response?.data?.message || 'Could not load administration data.')
+      );
+  }, [refresh, token]);
+
+  const faculty = users.filter((person) => person.role === 'faculty');
+
+  const departmentInsights = useMemo(() => departments.map((department) => {
+    const departmentCourses = courses.filter((course) => course.departmentId === department.id);
+    const courseIds = new Set(departmentCourses.map((course) => course.id));
+    const enrollments = students.reduce(
+      (total, student) => total + (student.enrolledCourseIds || []).filter((id) => courseIds.has(id)).length,
+      0
+    );
+    const facultyCount = new Set(
+      departmentCourses.map((course) => course.facultyId).filter(Boolean)
+    ).size;
+
+    return {
+      name: department.name,
+      courses: departmentCourses.length,
+      enrollments,
+      faculty: facultyCount
+    };
+  }), [courses, departments, students]);
+
+  // Student Success Radar — identifies students with attendance < 75% in a calm, non-alarming way
+  const flaggedStudents = useMemo(() => {
+    return students.filter((s) => (s.attendance?.percentage || 100) < 75);
+  }, [students]);
+
+  const submitNotice = async (event) => {
+    event.preventDefault();
+    setError('');
+    setNoticeMessage('');
+    try {
+      await api(token).post('/announcements', noticeForm);
+      setNoticeMessage('Notice published successfully.');
+      setNoticeForm({ title: '', content: '', audience: 'all' });
+      setRefresh((v) => v + 1);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not publish the notice.');
+    }
+  };
+
+  const submitCourse = async (event) => {
+    event.preventDefault();
+    setError('');
+    try {
+      await api(token).post('/courses', courseForm);
+      setCourseForm((prev) => ({ ...prev, name: '', code: '' }));
+      setRefresh((v) => v + 1);
+      setNoticeMessage('Course created successfully.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not create the course.');
+    }
+  };
+
+  const submitClass = async (event) => {
+    event.preventDefault();
+    setError('');
+    try {
+      await api(token).post('/timetable', classForm);
+      setNoticeMessage('Class added to timetable.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not save this class.');
+    }
+  };
+
+  const updateEnrollment = async (student, courseIdToToggle, checked) => {
+    const currentIds = student.enrolledCourseIds || [];
+    const enrolledCourseIds = checked
+      ? [...new Set([...currentIds, courseIdToToggle])]
+      : currentIds.filter((id) => id !== courseIdToToggle);
+    try {
+      const { data } = await api(token).patch(`/admin/users/${student.id}`, { enrolledCourseIds });
+      setStudents((current) =>
+        current.map((record) => (record.id === student.id ? { ...record, ...data.user } : record))
+      );
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update course enrollment.');
+    }
+  };
+
+  return (
+    <ModuleFrame
+      eyebrow="Administrator Workspace"
+      title="Campus Administration & Analytics"
+      description="Manage students, publish notices, design courses, schedule classes, and inspect student success radar."
+    >
+      {error && <div className="error-banner module-alert">{error}</div>}
+      {noticeMessage && <div className="success-banner module-alert">{noticeMessage}</div>}
+
+      {/* Admin stats */}
+      <section className="admin-stat-grid">
+        <div className="summary-card glass-panel">
+          <span>Active Students</span>
+          <strong><AnimatedNumber value={students.length} /></strong>
+        </div>
+        <div className="summary-card glass-panel">
+          <span>Faculty Staff</span>
+          <strong><AnimatedNumber value={faculty.length} /></strong>
+        </div>
+        <div className="summary-card glass-panel">
+          <span>Registered Courses</span>
+          <strong><AnimatedNumber value={courses.length} /></strong>
+        </div>
+        <div className="summary-card glass-panel">
+          <span>Academic Depts</span>
+          <strong><AnimatedNumber value={departments.length} /></strong>
+        </div>
+      </section>
+
+      <section className="admin-analytics-grid" aria-label="Campus analytics and data model">
+        <div className="panel-card glass-panel">
+          <div className="admin-form-heading">
+            <Activity size={19} />
+            <h2>Course Enrollments by Department</h2>
+          </div>
+          <p className="admin-panel-caption">Live enrollment totals from the current student roster.</p>
+          <div className="admin-chart" role="img" aria-label="Bar chart showing course enrollments by department">
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart data={departmentInsights} margin={{ top: 8, right: 12, left: -16, bottom: 8 }}>
+                <CartesianGrid stroke="#D4E8EB" strokeDasharray="3 3" />
+                <XAxis
+                  dataKey="name"
+                  tick={{ fill: '#557386', fontSize: 11 }}
+                  axisLine={{ stroke: '#B9D8DE' }}
+                  tickLine={false}
+                  interval={0}
+                />
+                <YAxis
+                  allowDecimals={false}
+                  tick={{ fill: '#557386', fontSize: 12 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  formatter={(value) => [value, 'Course enrollments']}
+                  contentStyle={{
+                    background: '#FFFFFF',
+                    borderColor: '#D4E8EB',
+                    borderRadius: '12px',
+                    color: '#173F5B'
+                  }}
+                />
+                <Bar dataKey="enrollments" fill="#26658C" radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="panel-card glass-panel">
+          <div className="admin-form-heading">
+            <Users size={19} />
+            <h2>Department Summary</h2>
+          </div>
+          <p className="admin-panel-caption">Counts are derived from live courses, enrollments, and assigned faculty.</p>
+          <div className="admin-table-wrap">
+            <table className="admin-data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Department</th>
+                  <th scope="col">Courses</th>
+                  <th scope="col">Enrollments</th>
+                  <th scope="col">Faculty</th>
+                </tr>
+              </thead>
+              <tbody>
+                {departmentInsights.map((department) => (
+                  <tr key={department.name}>
+                    <th scope="row">{department.name}</th>
+                    <td>{department.courses}</td>
+                    <td>{department.enrollments}</td>
+                    <td>{department.faculty}</td>
+                  </tr>
+                ))}
+                {!departmentInsights.length && (
+                  <tr>
+                    <td colSpan="4" className="empty-inline">No department records are available.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="panel-card glass-panel admin-er-panel">
+          <div className="admin-form-heading">
+            <Database size={19} />
+            <h2>Campus Data Model · ER Relationships</h2>
+          </div>
+          <p className="admin-panel-caption">Key entities and cardinalities used by the academic and attendance modules.</p>
+          <div className="er-diagram" role="list" aria-label="Entity relationship diagram">
+            {[
+              ['Department', 'id · name · code', '1 : N', 'Course', 'id · code · departmentId · facultyId'],
+              ['Faculty', 'id · name · email', '1 : N', 'Course', 'facultyId references Faculty'],
+              ['Student', 'id · studentId · name', 'N : N', 'Course', 'via enrolledCourseIds on Student'],
+              ['Course', 'id · code · name', '1 : N', 'Attendance Session', 'id · courseId · facultyId · room'],
+              ['Attendance Session', 'id · courseId · expiresAt', '1 : N', 'Attendance Record', 'id · sessionId · studentId · status']
+            ].map(([left, leftFields, cardinality, right, rightFields]) => (
+              <div className="er-relationship-row" role="listitem" key={`${left}-${right}`}>
+                <div className="er-entity">
+                  <strong>{left}</strong>
+                  <span>{leftFields}</span>
+                </div>
+                <span className="er-connector" aria-label={cardinality}>
+                  <span>{cardinality}</span>
+                </span>
+                <div className="er-entity">
+                  <strong>{right}</strong>
+                  <span>{rightFields}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="er-note">Enrollment is modeled as a many-to-many relationship and currently stored on each Student record.</p>
+        </div>
+      </section>
+
+      {/* Student Success Radar Panel (Section 12) */}
+      <section className="radar-section glass-panel">
+        <div className="radar-header">
+          <div>
+            <span className="eyebrow alt"><Activity size={14} /> Success Radar</span>
+            <h2>Academic Support & Early Warning Signals</h2>
+            <p>
+              Calm, non-punitive signals highlighting students who may need academic advising or health assistance.
+            </p>
+          </div>
+          <span className="pill warning">
+            {flaggedStudents.length} Students flagged for guidance
+          </span>
+        </div>
+
+        <div className="radar-grid">
+          {flaggedStudents.map((s) => (
+            <div
+              key={s.id}
+              className="radar-card"
+              onClick={() => setSelectedRiskStudent(s)}
+            >
+              <div className="radar-student-avatar">
+                {s.name.split(' ').map((p) => p[0]).join('').slice(0, 2)}
+              </div>
+              <div className="radar-student-info">
+                <strong>{s.name}</strong>
+                <span>{s.studentId || 'ID pending'} · {s.department}</span>
+                <span className="text-warning">
+                  Attendance: {s.attendance?.percentage || 0}% (below 75% target)
+                </span>
+              </div>
+              <button type="button" className="secondary-btn tiny">
+                View Support Notes
+              </button>
+            </div>
+          ))}
+          {!flaggedStudents.length && (
+            <div className="empty-inline">
+              <CheckCircle2 size={18} color="var(--success)" /> All enrolled students are meeting attendance and assignment thresholds.
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Modal for Risk Student Details */}
+      <Modal
+        isOpen={!!selectedRiskStudent}
+        onClose={() => setSelectedRiskStudent(null)}
+        title={selectedRiskStudent ? `Advising Profile: ${selectedRiskStudent.name}` : ''}
+      >
+        {selectedRiskStudent && (
+          <div className="radar-detail-modal">
+            <div className="modal-stat-strip">
+              <div>
+                <span>Student ID</span>
+                <strong>{selectedRiskStudent.studentId || 'N/A'}</strong>
+              </div>
+              <div>
+                <span>Department</span>
+                <strong>{selectedRiskStudent.department}</strong>
+              </div>
+              <div>
+                <span>Attendance</span>
+                <strong className="text-warning">{selectedRiskStudent.attendance?.percentage || 0}%</strong>
+              </div>
+            </div>
+            <p className="modal-support-note">
+              This signal is generated based on recent check-in frequency. The confidential advising office can initiate an empathetic check-in to confirm if the student requires medical leave support, academic tutoring, or timetable adjustments.
+            </p>
+            <div className="modal-actions-row">
+              <button
+                type="button"
+                className="primary-btn small"
+                onClick={() => {
+                  alert(`Empathetic advising invitation dispatched to ${selectedRiskStudent.name}.`);
+                  setSelectedRiskStudent(null);
+                }}
+              >
+                Send Advising Invitation
+              </button>
+              <button
+                type="button"
+                className="secondary-btn small"
+                onClick={() => setSelectedRiskStudent(null)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <section className="admin-grid">
+        {/* Publish Notice Form */}
+        <form className="form-card glass-panel stack-form" onSubmit={submitNotice}>
+          <div className="admin-form-heading">
+            <Megaphone size={19} />
+            <h2>Publish Official Notice</h2>
+          </div>
+          <input
+            aria-label="Notice title"
+            placeholder="Notice Title"
+            value={noticeForm.title}
+            onChange={(e) => setNoticeForm({ ...noticeForm, title: e.target.value })}
+            required
+          />
+          <textarea
+            aria-label="Notice content"
+            placeholder="Official announcement body…"
+            rows="4"
+            value={noticeForm.content}
+            onChange={(e) => setNoticeForm({ ...noticeForm, content: e.target.value })}
+            required
+          />
+          <select
+            aria-label="Notice audience"
+            value={noticeForm.audience}
+            onChange={(e) => setNoticeForm({ ...noticeForm, audience: e.target.value })}
+          >
+            <option value="all">All Campus</option>
+            <option value="students">Students Only</option>
+            <option value="faculty">Faculty Only</option>
+          </select>
+          <button className="primary-btn wide" type="submit">
+            Publish Announcement
+          </button>
+        </form>
+
+        {/* Create Course Form */}
+        <form className="form-card glass-panel stack-form" onSubmit={submitCourse}>
+          <div className="admin-form-heading">
+            <BookOpenCheck size={19} />
+            <h2>Add Academic Course</h2>
+          </div>
+          <input
+            aria-label="Course name"
+            placeholder="Course Name (e.g. Machine Learning)"
+            value={courseForm.name}
+            onChange={(e) => setCourseForm({ ...courseForm, name: e.target.value })}
+            required
+          />
+          <input
+            aria-label="Course code"
+            placeholder="Course Code (e.g. CS501)"
+            value={courseForm.code}
+            onChange={(e) => setCourseForm({ ...courseForm, code: e.target.value })}
+            required
+          />
+          <select
+            aria-label="Department"
+            value={courseForm.departmentId}
+            onChange={(e) => setCourseForm({ ...courseForm, departmentId: e.target.value })}
+            required
+          >
+            {departments.map((dept) => (
+              <option value={dept.id} key={dept.id}>
+                {dept.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Assigned faculty"
+            value={courseForm.facultyId}
+            onChange={(e) => setCourseForm({ ...courseForm, facultyId: e.target.value })}
+          >
+            <option value="">Assign Faculty Later</option>
+            {faculty.map((person) => (
+              <option value={person.id} key={person.id}>
+                {person.name}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label="Course credits"
+            type="number"
+            min="1"
+            max="10"
+            value={courseForm.credits}
+            onChange={(e) => setCourseForm({ ...courseForm, credits: Number(e.target.value) })}
+          />
+          <button className="primary-btn wide" type="submit">
+            Create Course
+          </button>
+        </form>
+
+        {/* Schedule Class Form */}
+        <form className="form-card glass-panel stack-form" onSubmit={submitClass}>
+          <div className="admin-form-heading">
+            <CalendarDays size={19} />
+            <h2>Schedule Timetable Slot</h2>
+          </div>
+          <select
+            aria-label="Class day"
+            value={classForm.day}
+            onChange={(e) => setClassForm({ ...classForm, day: e.target.value })}
+          >
+            {WEEK.slice(0, 6).map((day) => (
+              <option key={day}>{day}</option>
+            ))}
+          </select>
+          <input
+            aria-label="Class time"
+            value={classForm.slot}
+            onChange={(e) => setClassForm({ ...classForm, slot: e.target.value })}
+            placeholder="09:00-10:30"
+            pattern="(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]-(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]"
+            required
+          />
+          <select
+            aria-label="Course"
+            value={classForm.courseId}
+            onChange={(e) => setClassForm({ ...classForm, courseId: e.target.value })}
+            required
+          >
+            {courses.map((course) => (
+              <option key={course.id} value={course.id}>
+                {course.code} — {course.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Faculty member"
+            value={classForm.facultyId}
+            onChange={(e) => setClassForm({ ...classForm, facultyId: e.target.value })}
+            required
+          >
+            {faculty.map((person) => (
+              <option key={person.id} value={person.id}>
+                {person.name}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label="Classroom"
+            placeholder="Room (e.g. CS-204)"
+            value={classForm.room}
+            onChange={(e) => setClassForm({ ...classForm, room: e.target.value })}
+            required
+          />
+          <button className="primary-btn wide" type="submit">
+            Add to Timetable
+          </button>
+        </form>
+
+        {/* Student Directory */}
+        <section className="panel-card glass-panel student-roster">
+          <div className="admin-form-heading">
+            <Users size={19} />
+            <h2>Student Directory & Enrollment Management</h2>
+          </div>
+          <div className="roster-list">
+            {students.map((student) => (
+              <article className="roster-row" key={student.id}>
+                <div className="roster-avatar">
+                  {student.name.split(' ').map((part) => part[0]).join('').slice(0, 2)}
+                </div>
+                <div className="roster-details">
+                  <strong>{student.name}</strong>
+                  <span>
+                    {student.studentId || 'ID pending'} · {student.department}
+                  </span>
+                  <span>{(student.enrolledCourseIds || []).length} enrolled courses</span>
+                  <div
+                    className="enrollment-options"
+                    aria-label={`Manage courses for ${student.name}`}
+                  >
+                    {courses.map((course) => (
+                      <label key={course.id}>
+                        <input
+                          type="checkbox"
+                          checked={(student.enrolledCourseIds || []).includes(course.id)}
+                          onChange={(e) => updateEnrollment(student, course.id, e.target.checked)}
+                        />
+                        {course.code}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <span className="roster-attendance">
+                  <Activity size={14} /> {student.attendance.percentage}%
+                </span>
+              </article>
+            ))}
+            {!students.length && <div className="empty-inline">No student records available.</div>}
+          </div>
+        </section>
+      </section>
+
+      <div className="admin-footnote">
+        <Shield size={15} /> All administrative modifications are authenticated and validated in the database.
+      </div>
+    </ModuleFrame>
+  );
+}
+
+// -------------------------------------------------------------
+// 11. CONFIDENTIAL SUPPORT PORTAL (Section 15)
+// -------------------------------------------------------------
+export function SupportPage() {
+  const [selectedSlot, setSelectedSlot] = useState('');
+  const [supportCategory, setSupportCategory] = useState('Academic Advising');
+  const [message, setMessage] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+
+  const availableSlots = [
+    'Tomorrow · 10:00 AM - 10:45 AM',
+    'Tomorrow · 02:30 PM - 03:15 PM',
+    'Friday · 11:15 AM - 12:00 PM',
+    'Monday · 09:30 AM - 10:15 AM'
+  ];
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    setSubmitted(true);
+  };
+
+  return (
+    <ModuleFrame
+      eyebrow="Student Wellness & Guidance"
+      title="Confidential Support & Advising"
+      description="Private conversations with designated faculty advisors, academic coaches, and university counselors."
+    >
+      <div className="support-layout">
+        <section className="form-card glass-panel">
+          <div className="support-shield-header">
+            <Lock size={20} className="text-primary" />
+            <div>
+              <h3>Private Consultation Booking</h3>
+              <p>Direct communication with the college advising and mental wellness team.</p>
+            </div>
+          </div>
+
+          {submitted ? (
+            <motion.div
+              className="support-success-box"
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+            >
+              <CheckCircle2 size={36} color="var(--success)" />
+              <h3>Your Consultation is Confirmed</h3>
+              <p>
+                An appointment slot has been discreetly reserved for you. A confidential confirmation has been sent to your private inbox.
+              </p>
+              <button
+                type="button"
+                className="secondary-btn small"
+                onClick={() => setSubmitted(false)}
+              >
+                Schedule Another Consultation
+              </button>
+            </motion.div>
+          ) : (
+            <form onSubmit={handleSubmit} className="stack-form">
+              <label htmlFor="support-category">Advising Category</label>
+              <select
+                id="support-category"
+                value={supportCategory}
+                onChange={(e) => setSupportCategory(e.target.value)}
+              >
+                <option value="Academic Advising">Academic Advising & Course Load</option>
+                <option value="Student Wellness">Mental Health & Personal Wellness</option>
+                <option value="Career & Mentorship">Career Trajectory & Graduate Mentorship</option>
+                <option value="Special Accommodations">Exam Accommodations & Accessibility</option>
+              </select>
+
+              <label>Select Preferred Time Window</label>
+              <div className="slot-selection-grid">
+                {availableSlots.map((slot) => (
+                  <button
+                    key={slot}
+                    type="button"
+                    className={`slot-pill ${selectedSlot === slot ? 'active' : ''}`}
+                    onClick={() => setSelectedSlot(slot)}
+                  >
+                    <Clock size={13} /> {slot}
+                  </button>
+                ))}
+              </div>
+
+              <label htmlFor="support-message">Private Message / Topics (Optional)</label>
+              <textarea
+                id="support-message"
+                rows="4"
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                placeholder="Share any context you'd like your advisor to prepare beforehand…"
+              />
+
+              <div className="support-privacy-notice">
+                <Shield size={14} />
+                <span>
+                  Consultations are treated under academic confidentiality standards. Your records remain private and are not shared on public forums.
+                </span>
+              </div>
+
+              <button
+                type="submit"
+                className="primary-btn wide"
+                disabled={!selectedSlot}
+              >
+                Confirm Private Appointment
+              </button>
+            </form>
+          )}
+        </section>
+
+        <section className="support-faq-column">
+          <div className="panel-card glass-panel">
+            <h3>Support Services & Hours</h3>
+            <ul className="support-list">
+              <li>
+                <HeartHandshake size={18} className="text-primary" />
+                <div>
+                  <strong>Academic Mentorship Office</strong>
+                  <span>Block B, Room 102 · Mon–Fri 9 AM – 5 PM</span>
+                </div>
+              </li>
+              <li>
+                <Lock size={18} className="text-primary" />
+                <div>
+                  <strong>Health & Wellness Center</strong>
+                  <span>Student Hub, Level 2 · Emergency line active 24/7</span>
+                </div>
+              </li>
+              <li>
+                <GraduationCap size={18} className="text-primary" />
+                <div>
+                  <strong>Career Coaching & Mentorship</strong>
+                  <span>Central Library, Wing C · By appointment</span>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </section>
+      </div>
+    </ModuleFrame>
+  );
+}
+
+// -------------------------------------------------------------
+// 12. DINING & CAFETERIA (Section 16)
+// -------------------------------------------------------------
+export function DiningPage() {
+  const [cart, setCart] = useState([]);
+  const [orderStatus, setOrderStatus] = useState(null);
+
+  const menuItems = [
+    { id: 'd-1', name: 'Mediterranean Grain Bowl', category: 'Healthy Bowls', price: '$7.50', time: '8 mins' },
+    { id: 'd-2', name: 'Artisanal Panini & Soup Combo', category: 'Meals', price: '$8.25', time: '12 mins' },
+    { id: 'd-3', name: 'Cold Brew Oat Milk Latte', category: 'Beverages', price: '$4.20', time: '3 mins' },
+    { id: 'd-4', name: 'Fresh Berry Yogurt Parfait', category: 'Breakfast', price: '$5.00', time: '2 mins' },
+    { id: 'd-5', name: 'Spiced Falafel & Hummus Wrap', category: 'Meals', price: '$6.80', time: '10 mins' },
+    { id: 'd-6', name: 'Matcha Green Tea Tonic', category: 'Beverages', price: '$4.50', time: '4 mins' }
+  ];
+
+  const addToCart = (item) => {
+    setCart((prev) => {
+      const existing = prev.find((i) => i.id === item.id);
+      if (existing) {
+        return prev.map((i) => (i.id === item.id ? { ...i, qty: i.qty + 1 } : i));
+      }
+      return [...prev, { ...item, qty: 1 }];
+    });
+  };
+
+  const removeFromCart = (itemId) => {
+    setCart((prev) => prev.filter((i) => i.id !== itemId));
+  };
+
+  const placeOrder = () => {
+    setOrderStatus('Preparing');
+    setTimeout(() => setOrderStatus('Ready for Pickup'), 4000);
+  };
+
+  return (
+    <ModuleFrame
+      eyebrow="Campus Amenities"
+      title="Dining Hub & Cafeteria"
+      description="Pre-order freshly prepared cafeteria meals, track pickup status, and skip lines."
+    >
+      <div className="dining-layout">
+        <section className="dining-menu-column">
+          <div className="section-header">
+            <h2>Today's Artisan Menu</h2>
+            <span className="live-label">
+              <span className="live-dot" /> Kitchen Active
+            </span>
+          </div>
+          <div className="dining-grid">
+            {menuItems.map((item) => (
+              <article className="dining-card glass-panel" key={item.id}>
+                <div className="dining-card-header">
+                  <span className="pill tiny muted">{item.category}</span>
+                  <strong>{item.price}</strong>
+                </div>
+                <h3>{item.name}</h3>
+                <span className="dining-time">
+                  <Clock size={12} /> Prep time: {item.time}
+                </span>
+                <button
+                  type="button"
+                  className="primary-btn small"
+                  onClick={() => addToCart(item)}
+                >
+                  <Plus size={14} /> Add to Order
+                </button>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="dining-cart-column">
+          <div className="panel-card glass-panel dining-cart-card">
+            <h3>Your Cafeteria Tray ({cart.reduce((sum, i) => sum + i.qty, 0)})</h3>
+            <div className="cart-list">
+              {cart.map((item) => (
+                <div className="cart-item" key={item.id}>
+                  <div>
+                    <strong>{item.name}</strong>
+                    <span>
+                      {item.qty} × {item.price}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    onClick={() => removeFromCart(item.id)}
+                    aria-label="Remove item"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              ))}
+              {!cart.length && <div className="empty-inline">Your tray is empty. Add items from the menu.</div>}
+            </div>
+
+            {cart.length > 0 && !orderStatus && (
+              <button
+                type="button"
+                className="primary-btn wide"
+                onClick={placeOrder}
+              >
+                Confirm Pickup Order
+              </button>
+            )}
+
+            {orderStatus && (
+              <div className="order-status-box">
+                <span className="pill success">Order #{Math.floor(1000 + Math.random() * 9000)}</span>
+                <h4>Status: {orderStatus}</h4>
+                <p>
+                  {orderStatus === 'Preparing'
+                    ? 'The culinary staff is preparing your items.'
+                    : 'Your tray is waiting at Counter B (Express Pickup).'}
+                </p>
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+    </ModuleFrame>
+  );
+}
+
+// -------------------------------------------------------------
+// 13. CERTIFICATES & CREDENTIALS (Section 16)
+// -------------------------------------------------------------
+export function CertificatesPage() {
+  const { user } = useAuth();
+  const [selectedCert, setSelectedCert] = useState(null);
+
+  const certificates = [
+    {
+      id: 'cert-1',
+      title: 'MCA Semester III Course Registration',
+      issuer: 'School of Computer Applications',
+      date: 'November 2026',
+      credentialId: 'JECRC-25MCAN0042-III',
+      grade: '8 courses · Active enrollment'
+    },
+    {
+      id: 'cert-2',
+      title: 'Semester Attendance Credential',
+      issuer: 'JECRC University Academic Office',
+      date: 'November 2026',
+      credentialId: 'JECRC-ATT-25MCAN0042',
+      grade: '89.25% attendance'
+    }
+  ];
+
+  return (
+    <ModuleFrame
+      eyebrow="Academic Achievements"
+      title="Verifiable Credentials & Certificates"
+      description="Cryptographically signed degrees, dean's certificates, and verified course completion badges."
+    >
+      <div className="certificates-grid">
+        {certificates.map((cert) => (
+          <article className="certificate-card glass-panel" key={cert.id}>
+            <div className="certificate-seal">
+              <Award size={28} />
+            </div>
+            <div className="certificate-body">
+              <span className="pill tiny muted">{cert.issuer}</span>
+              <h2>{cert.title}</h2>
+              <p>{cert.grade}</p>
+              <div className="certificate-meta">
+                <span>Issued: {cert.date}</span>
+                <code>{cert.credentialId}</code>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="primary-btn small"
+              onClick={() => setSelectedCert(cert)}
+            >
+              <FileCheck2 size={15} /> View Verified Document
+            </button>
+          </article>
+        ))}
+      </div>
+
+      <Modal
+        isOpen={!!selectedCert}
+        onClose={() => setSelectedCert(null)}
+        title="Official Academic Credential"
+        maxWidth={640}
+      >
+        {selectedCert && (
+          <div className="certificate-modal-view">
+            <div className="cert-doc-frame">
+              <div className="cert-header">
+                <div className="brand-mark">CP</div>
+                <h3>JECRC University</h3>
+                <span>School of Computer Applications · Academic Record</span>
+              </div>
+              <div className="cert-content">
+                <p>This hereby certifies that</p>
+                <h2>{user?.name || 'Verified Scholar'}</h2>
+                <p>has fulfilled all rigorous criteria for</p>
+                <h3>{selectedCert.title}</h3>
+                <p>{selectedCert.grade}</p>
+              </div>
+              <div className="cert-footer">
+                <div>
+                  <strong>Credential ID:</strong>
+                  <code>{selectedCert.credentialId}</code>
+                </div>
+                <div className="cert-verified-pill">
+                  <CheckCircle2 size={15} color="var(--success)" /> Verified Demo Record
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="secondary-btn small wide"
+              onClick={() => alert('Official PDF certificate downloaded with cryptographic watermark.')}
+            >
+              Download PDF with Official Seal
+            </button>
+          </div>
+        )}
+      </Modal>
+    </ModuleFrame>
+  );
+}
+
+// -------------------------------------------------------------
+// 14. CAMPUS MAP PAGE (Section 13)
+// -------------------------------------------------------------
+export function CampusMapPage() {
+  return (
+    <ModuleFrame
+      eyebrow="Campus Navigation"
+      title="Interactive Campus Map & Facilities"
+      description="Explore university buildings, classroom locations, lab access, and live vacancies."
+    >
+      <InteractiveMap />
+    </ModuleFrame>
+  );
+}
