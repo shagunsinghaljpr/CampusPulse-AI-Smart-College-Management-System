@@ -192,5 +192,18 @@ export const modelsByCollection = {
   }, [
     [{ razorpayOrderId: 1 }, { unique: true, partialFilterExpression: { razorpayOrderId: { $type: 'string' } } }],
     [{ razorpayPaymentId: 1 }, { unique: true, partialFilterExpression: { razorpayPaymentId: { $type: 'string' } } }]
-  ])
+  ]),
+  demoPayments: model('DemoPayment', 'demoPayments', {
+    transactionId: { type: String, required: true, unique: true },
+    userId: { type: String, required: true, index: true },
+    userRole: { type: String, enum: ['student', 'faculty'], required: true, index: true },
+    feeId: { type: String, required: true },
+    feeTitle: { type: String, required: true },
+    amountPaise: { type: Number, min: 1, required: true },
+    currency: { type: String, enum: ['INR'], required: true },
+    method: { type: String, enum: ['demo_upi', 'demo_card', 'demo_netbanking'], required: true },
+    status: { type: String, enum: ['pending', 'success', 'failed'], required: true },
+    demoMode: { type: Boolean, enum: [true], required: true },
+    completedAt: { type: Date, default: null }
+  }, [[{ userId: 1, createdAt: -1 }, {}], [{ userRole: 1, status: 1, createdAt: -1 }, {}]])
 };

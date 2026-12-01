@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import {
   Activity,
   ArrowRight,
+  Banknote,
   BellRing,
   BookOpen,
   CalendarDays,
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import CampusAppFrame from '../components/CampusAppFrame';
+import DemoPaymentSummary from '../components/DemoPaymentSummary';
 import NewsFeed from '../components/NewsFeed';
 import { useAuth } from '../context/AuthContext';
 
@@ -33,7 +35,8 @@ const shortcuts = [
   { title: 'Events', to: '/events', icon: CalendarDays },
   { title: 'Campus games', to: '/games', icon: Gamepad2 },
   { title: 'World news', to: '/news', icon: Newspaper },
-  { title: 'Campus AI', to: '/assistant', icon: Sparkles }
+  { title: 'Campus AI', to: '/assistant', icon: Sparkles },
+  { title: 'Demo payments', to: '/payments', icon: Banknote }
 ];
 
 export default function UserHomePage() {
@@ -228,6 +231,10 @@ export default function UserHomePage() {
               </div>
             </article>
           </section>
+
+          {(user?.role === 'student' || user?.role === 'faculty') && (
+            <DemoPaymentSummary token={token} />
+          )}
 
           {user?.role === 'student' && (
             <section className="app-panel app-today-panel">

@@ -6,6 +6,7 @@ import CampusBackgroundVideo from './components/CampusBackgroundVideo';
 
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 const UserHomePage = lazy(() => import('./pages/UserHomePage'));
+const DemoPaymentsPage = lazy(() => import('./pages/DemoPaymentsPage'));
 const NewsPage = lazy(() => import('./pages/NewsPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
@@ -42,9 +43,20 @@ function ProtectedRoute({ children, roles }) {
 
 function PublicRoute({ children }) {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) return <div className="loading-shell">Loading CampusPulse...</div>;
-  if (user) return <Navigate to="/home" replace />;
+  if (user) {
+    const requestedPath = location.state?.from;
+    const destination =
+      typeof requestedPath === 'string' &&
+      requestedPath.startsWith('/') &&
+      !requestedPath.startsWith('//') &&
+      requestedPath !== '/dashboard'
+        ? requestedPath
+        : '/home';
+    return <Navigate to={destination} replace />;
+  }
   return children;
 }
 
@@ -89,6 +101,7 @@ export default function App() {
         <Route path="/dashboard" element={<Navigate to="/home" replace />} />
         <Route path="/notices" element={<ProtectedRoute><NoticesPage /></ProtectedRoute>} />
         <Route path="/news" element={<ProtectedRoute><NewsPage /></ProtectedRoute>} />
+        <Route path="/payments" element={<ProtectedRoute><DemoPaymentsPage /></ProtectedRoute>} />
         <Route
           path="/resources"
           element={

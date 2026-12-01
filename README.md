@@ -54,7 +54,7 @@ Open `http://localhost:4173` for a local check, or point your domain and HTTPS r
 
 - For local development, set `MONGO_URI` in `server/.env` to a local MongoDB URI or leave it unset to use temporary demo data. Docker Compose builds the production `MONGO_URI` for its private MongoDB service. For production, MongoDB and a `JWT_SECRET` of at least 32 characters are required; production startup fails rather than silently using temporary data.
 - Production starts without demo users or demo campus records. It creates the initial administrator from the `INITIAL_ADMIN_*` environment variables when the database has no admin. If it detects built-in demo accounts from an older database, startup stops instead of exposing those accounts. Starter departments are provided; use the admin workspace to create courses, assign faculty, enroll students, and publish notices.
-- MongoDB uses one database (`campuspulse`) with collections rather than one database per table. The app creates these 25 collections on startup:
+- MongoDB uses one database (`campuspulse`) with collections rather than one database per table. The app creates these 26 collections on startup:
 
   | Collection | Purpose |
   | --- | --- |
@@ -83,6 +83,7 @@ Open `http://localhost:4173` for a local check, or point your domain and HTTPS r
   | `foodCoupons` | Administrator-managed discounts |
   | `foodOrders` | Server-priced order snapshots and status history |
   | `foodPayments` | Payment-provider IDs, amounts, and verified payment states |
+  | `demoPayments` | Fictional student/faculty fee simulations, statuses, and dummy transaction IDs; never real payment credentials |
 - Public student registrations begin with no course enrollments. An administrator assigns course access from the student directory.
 - Use a fresh production database. Do not point a public deployment at a database containing development/demo accounts or personal test data.
 - Set `GEMINI_API_KEY` to a Google AI Studio API key to enable Gemini answers. `GEMINI_MODEL` defaults to `gemini-2.5-flash`. The key stays on the server and is never sent to the browser. The assistant grounds answers in the signed-in user's permitted timetable, courses, attendance, notices, assignments, and public events. Without the key it uses the included campus knowledge/data lookup mode.
@@ -117,6 +118,7 @@ Public registration accepts student or faculty roles only; administrator access 
 - Authenticated live multiplayer quiz rooms with shared questions, timers, and scores
 - Twenty campus and learning games
 - Campus Food Hub with 39 food categories, an INR-priced development sample menu, restaurant and availability controls, authenticated server-persisted carts and addresses, server-calculated order totals, order history/tracking, coupons, administrator management, and optional Razorpay/COD checkout
+- Student/faculty demo fee checkout with fixed fictional server-priced fees, simulated success/failure, private MongoDB-backed transaction history, downloadable text receipts, and admin read-only analytics; it never requests payment credentials and is separate from Food Hub payments
 - Campus FAQ assistant with Gemini integration and campus data grounding
 - Administrator workspace with live department enrollment charts, summary tables, an ER relationship diagram, student directory, course enrollment management, notices, and conflict-checked timetable scheduling
 
@@ -125,6 +127,12 @@ The local demo uses an in-memory store if `MONGO_URI` is unset; its data resets 
 The app tries to autoplay the background video with sound. Browsers and mobile operating systems can block audible autoplay until the visitor interacts with the site; in that case, the video starts muted and the on-screen sound button enables audio. A local launcher cannot override browser autoplay permissions.
 
 The newsroom fetches The Hindu's World and India RSS feeds through the authenticated API, checks for new headlines every 10 minutes while the page is visible, and provides a manual refresh button. News updates require a server connection; stories open on The Hindu.
+
+## Demo fee payments
+
+The authenticated `/payments` workspace is shared by students, faculty, and administrators. Student and faculty accounts receive separate fictional fee examples from the server; amounts are fixed per role and fee, and a successful demo fee cannot be charged again. The checkout accepts only `demo_upi`, `demo_card`, or `demo_netbanking` plus a requested simulated success/failure result. No card numbers, UPI IDs, bank details, payment credentials, or real-gateway calls are collected. Transactions are always marked as demo-only and never represent a real balance or payment.
+
+Student/faculty transaction history is scoped to the signed-in user. Administrators can use `/payments` to view read-only student/faculty analytics and filter by role/status; there is no endpoint for converting a demo transaction into a real payment. The `/api/demo-payments` API exposes the role-scoped fee/history view and simulated checkout, while `/api/demo-payments/admin` is administrator-only. MongoDB stores these records in the separate `demoPayments` collection. As with other local demo records, they are temporary if `MONGO_URI` is unset; configure MongoDB for persistence, including in production.
 
 ## Campus Food Hub setup
 
@@ -151,4 +159,31 @@ npm test --prefix server
 npm run build
 ```
 
-For the current production deployment configuration, use Docker Compose from the repository root as documented above. A Vercel frontend/Render API split is not the deployed or tested configuration: it requires MongoDB Atlas, a persistent upload volume for admin-uploaded food images, a Vercel SPA fallback, `VITE_API_URL` set to the HTTPS API `/api` URL, and the matching `CLIENT_URL` on the API. No public deployment has been performed.
+### Render API and Vercel frontend
+
+The API requires MongoDB and validates its production secrets, database URI, frontend origin, and optional initial-admin credentials before it starts. Render must provide its own `PORT`; do not hardcode one.
+
+**Render Web Service**
+
+- Root Directory: `server`
+- Runtime: Node
+- Build Command: `npm ci`
+- Start Command: `npm start`
+- Health Check Path: `/api/health`
+- Set `NODE_ENV=production`.
+- Set `JWT_SECRET` to a unique random value of at least 32 characters.
+- Set `MONGO_URI` to the production MongoDB connection URI, including the `campuspulse` database name and TLS (`mongodb+srv://` or `mongodb://.../?tls=true`).
+- Set `CLIENT_URL` to the Vercel production origin, for example `https://campuspulse.vercel.app` (HTTPS origin only).
+- Optionally set both `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` when the database has no administrator. The initial password must be 12–128 characters.
+- Keep `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` unset, and set `FOOD_COD_ENABLED=false` so deployed checkout remains demo-only. Demo fee payments do not use these variables or perform bank verification.
+
+**Vercel frontend**
+
+- Root Directory: `client`
+- Framework Preset: Vite
+- Build Command: `npm run build`
+- Output Directory: `dist`
+- Set `VITE_API_URL` to the Render API HTTPS URL ending in `/api`, for example `https://campuspulse-api.onrender.com/api`.
+- The Vercel rewrite in `client/vercel.json` sends deep links such as `/payments` to the SPA entry point.
+
+The local Vite and Docker/nginx configurations also serve the SPA entry point for direct routes. The Vercel/Render split has not been deployed publicly; configure the MongoDB provider network allowlist and verify the deployed `/api/health` endpoint before directing users to it. Admin-uploaded Food Hub images require persistent storage on Render; that does not affect demo payment receipts or records.

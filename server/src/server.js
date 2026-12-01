@@ -16,9 +16,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { connectDB } from './config/db.js';
+import { loadServerConfig } from './config/env.js';
 import { modelsByCollection } from './models/index.js';
 import { configureArena } from './realtime/arena.js';
 import { createFoodRouter } from './routes/food.js';
+import { createDemoPaymentRouter } from './routes/demo-payments.js';
 import {
   foodCategories as seedFoodCategories,
   foodCoupons as seedFoodCoupons,
@@ -49,10 +51,7 @@ dotenv.config();
 
 const app = express();
 const httpServer = createServer(app);
-const PORT = Number(process.env.PORT) || 5001;
-const isProduction = process.env.NODE_ENV === 'production';
-const JWT_SECRET = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'campuspulse-demo-secret');
-const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:4173';
+const { port: PORT, isProduction, jwtSecret: JWT_SECRET, clientUrl: CLIENT_URL } = loadServerConfig();
 const SERVER_DIRECTORY = dirname(fileURLToPath(import.meta.url));
 const UPLOAD_ROOT = resolve(SERVER_DIRECTORY, '../uploads');
 const LOST_FOUND_UPLOADS = resolve(UPLOAD_ROOT, 'lost-found');
@@ -82,13 +81,6 @@ const newsFeeds = {
 };
 const newsCache = new Map();
 const NEWS_CACHE_TTL = 10 * 60 * 1000;
-
-if (isProduction && JWT_SECRET.length < 32) {
-  throw new Error('JWT_SECRET must be at least 32 characters when NODE_ENV=production.');
-}
-if (isProduction && !process.env.MONGO_URI) {
-  throw new Error('MONGO_URI must be configured when NODE_ENV=production.');
-}
 
 const appState = {
   users: isProduction ? [] : seedUsers.map((user) => ({
@@ -121,7 +113,8 @@ const appState = {
   foodAddresses: [],
   foodCoupons: isProduction ? [] : [...seedFoodCoupons],
   foodOrders: [],
-  foodPayments: []
+  foodPayments: [],
+  demoPayments: []
 };
 
 function createToken(user) {
@@ -545,6 +538,14 @@ app.use('/api/food', createFoodRouter({
   fileTypeFromBuffer,
   allowedImageTypes: ALLOWED_IMAGE_TYPES,
   foodUploads: FOOD_UPLOADS
+}));
+app.use('/api/demo-payments', createDemoPaymentRouter({
+  requireAuth,
+  requireRole,
+  asyncHandler,
+  appState,
+  persistItem,
+  findUserById
 }));
 
 app.get('/api/health', (req, res) => {

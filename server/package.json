@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "test": "node --test src/food-utils.test.js"
+    "test": "node --test src/config/env.test.js src/food-utils.test.js src/routes/demo-payments.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

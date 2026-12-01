@@ -40,6 +40,7 @@ const serviceLinks = [
   { title: 'Admissions', to: '/admissions' },
   { title: 'Placements', to: '/placements' },
   { title: 'Food Hub', to: '/food-hub' },
+  { title: 'Demo Payments', to: '/payments' },
   { title: 'Certificates', to: '/certificates' }
 ];
 

@@ -24,6 +24,7 @@ export function AuthProvider({ children }) {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal
         });
+        if (controller.signal.aborted) return;
         setUser(response.data.user);
       } catch (error) {
         const isAbortError =
@@ -35,11 +36,13 @@ export function AuthProvider({ children }) {
           return;
         }
 
-        localStorage.removeItem('campuspulse-token');
-        setToken(null);
+        if (error.response?.status === 401 || error.response?.status === 403) {
+          localStorage.removeItem('campuspulse-token');
+          setToken(null);
+        }
         setUser(null);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
 
