@@ -5,8 +5,9 @@ const { Schema } = mongoose;
 const identity = { id: { type: String, required: true, unique: true, index: true } };
 const commonOptions = { strict: false, timestamps: true, versionKey: false };
 
-function model(name, collection, fields) {
+function model(name, collection, fields, indexes = []) {
   const schema = new Schema({ ...identity, ...fields }, commonOptions);
+  indexes.forEach(([fields, options]) => schema.index(fields, options));
   return mongoose.models[name] || mongoose.model(name, schema, collection);
 }
 
@@ -32,6 +33,13 @@ export const modelsByCollection = {
     facultyId: { type: String, required: true },
     deadline: { type: Date, required: true }
   }),
+  assignmentSubmissions: model('AssignmentSubmission', 'assignmentSubmissions', {
+    assignmentId: { type: String, required: true, index: true },
+    studentId: { type: String, required: true, index: true },
+    text: { type: String, required: true, maxlength: 10000 },
+    submittedAt: { type: Date, required: true },
+    status: { type: String, enum: ['Submitted'], default: 'Submitted' }
+  }, [[{ assignmentId: 1, studentId: 1 }, { unique: true }]]),
   attendanceRecords: model('AttendanceRecord', 'attendanceRecords', {
     studentId: { type: String, required: true, index: true },
     sessionId: { type: String, required: true, index: true },
@@ -117,5 +125,72 @@ export const modelsByCollection = {
     courseId: { type: String, required: true, index: true },
     facultyId: { type: String, required: true },
     room: { type: String, required: true }
-  })
+  }),
+  foodCategories: model('FoodCategory', 'foodCategories', {
+    name: { type: String, required: true, trim: true, unique: true },
+    active: { type: Boolean, default: true }
+  }),
+  foodRestaurants: model('FoodRestaurant', 'foodRestaurants', {
+    name: { type: String, required: true, trim: true },
+    cuisine: { type: String, required: true },
+    isOpen: { type: Boolean, default: true },
+    isAvailable: { type: Boolean, default: true },
+    minimumOrderPaise: { type: Number, min: 0, required: true },
+    deliveryFeePaise: { type: Number, min: 0, required: true },
+    freeDeliveryAbovePaise: { type: Number, min: 0, required: true }
+  }),
+  foodItems: model('FoodItem', 'foodItems', {
+    name: { type: String, required: true, trim: true },
+    restaurantId: { type: String, required: true, index: true },
+    category: { type: String, required: true, index: true },
+    pricePaise: { type: Number, min: 1, required: true },
+    diet: { type: String, enum: ['Veg', 'Vegan', 'Egg', 'Non-Veg'], required: true },
+    isAvailable: { type: Boolean, default: true },
+    rating: { type: Number, min: 0, max: 5, default: 0 }
+  }, [[{ restaurantId: 1, name: 1 }, { unique: true }]]),
+  foodCarts: model('FoodCart', 'foodCarts', {
+    userId: { type: String, required: true, unique: true },
+    items: { type: [Schema.Types.Mixed], default: [] },
+    couponCode: { type: String, default: null }
+  }),
+  foodAddresses: model('FoodAddress', 'foodAddresses', {
+    userId: { type: String, required: true, index: true },
+    name: { type: String, required: true, trim: true },
+    phone: { type: String, required: true, trim: true },
+    addressLine1: { type: String, required: true, trim: true },
+    addressLine2: { type: String, trim: true, default: '' },
+    city: { type: String, required: true, trim: true },
+    state: { type: String, required: true, trim: true },
+    postalCode: { type: String, required: true, trim: true },
+    label: { type: String, enum: ['Home', 'Hostel', 'Other'], default: 'Hostel' }
+  }),
+  foodCoupons: model('FoodCoupon', 'foodCoupons', {
+    code: { type: String, required: true, uppercase: true, trim: true, unique: true },
+    discountType: { type: String, enum: ['percent', 'fixed'], required: true },
+    discountValue: { type: Number, min: 1, required: true },
+    minimumOrderPaise: { type: Number, min: 0, default: 0 },
+    maxDiscountPaise: { type: Number, min: 0, default: null },
+    active: { type: Boolean, default: true }
+  }),
+  foodOrders: model('FoodOrder', 'foodOrders', {
+    userId: { type: String, required: true, index: true },
+    orderNumber: { type: String, required: true, unique: true },
+    checkoutRequestId: { type: String, required: true },
+    status: { type: String, required: true },
+    paymentMethod: { type: String, enum: ['razorpay', 'cod'], required: true },
+    paymentStatus: { type: String, enum: ['pending', 'authorized', 'paid', 'failed', 'refunded'], default: 'pending' },
+    totalPaise: { type: Number, min: 0, required: true }
+  }, [[{ userId: 1, checkoutRequestId: 1 }, { unique: true }], [{ userId: 1, createdAt: -1 }, {}]]),
+  foodPayments: model('FoodPayment', 'foodPayments', {
+    userId: { type: String, required: true, index: true },
+    orderId: { type: String, required: true, unique: true },
+    provider: { type: String, enum: ['razorpay', 'cod'], required: true },
+    status: { type: String, enum: ['pending', 'authorized', 'paid', 'failed', 'refunded'], default: 'pending' },
+    amountPaise: { type: Number, min: 0, required: true },
+    razorpayOrderId: { type: String, default: undefined },
+    razorpayPaymentId: { type: String, default: undefined }
+  }, [
+    [{ razorpayOrderId: 1 }, { unique: true, partialFilterExpression: { razorpayOrderId: { $type: 'string' } } }],
+    [{ razorpayPaymentId: 1 }, { unique: true, partialFilterExpression: { razorpayPaymentId: { $type: 'string' } } }]
+  ])
 };

@@ -1,3 +1,10 @@
+const dateInDays = (daysFromNow, hour = 12) => {
+  const date = new Date();
+  date.setDate(date.getDate() + daysFromNow);
+  date.setHours(hour, 0, 0, 0);
+  return date.toISOString();
+};
+
 export const departments = [
   { id: 'dept-cs', name: 'Computer Science', head: 'Dr. Aisha Rao', code: 'CS' },
   { id: 'dept-ece', name: 'Electronics', head: 'Dr. Vijay Kumar', code: 'ECE' },
@@ -113,7 +120,7 @@ export const events = [
     id: 'evt-1',
     title: 'AI & Robotics Expo',
     description: 'A hands-on technology showcase with AI demos, startup talks, and prototype exhibitions.',
-    date: '2026-10-18T10:00:00.000Z',
+    date: dateInDays(7, 10),
     venue: 'Innovation Hub',
     seats: 120,
     registered: 94,
@@ -123,7 +130,7 @@ export const events = [
     id: 'evt-2',
     title: 'Cultural Fest Night',
     description: 'Live music, dance, and campus trivia with food stalls and open-mic talent.',
-    date: '2026-10-24T18:00:00.000Z',
+    date: dateInDays(14, 18),
     venue: 'Main Auditorium',
     seats: 200,
     registered: 142,
@@ -136,7 +143,7 @@ export const assignments = [
     id: 'asgn-1',
     title: 'Tree Traversal Report',
     description: 'Prepare a 3-page report comparing DFS and BFS with complexity analysis.',
-    deadline: '2026-10-16T18:00:00.000Z',
+    deadline: dateInDays(3, 18),
     courseId: 'course-101',
     facultyId: 'user-faculty',
     createdAt: '2026-10-10T08:00:00.000Z',
@@ -146,7 +153,7 @@ export const assignments = [
     id: 'asgn-2',
     title: 'ER Diagram Lab',
     description: 'Construct a normalized ER model and explain the relationship constraints.',
-    deadline: '2026-10-22T18:00:00.000Z',
+    deadline: dateInDays(6, 18),
     courseId: 'course-102',
     facultyId: 'user-faculty',
     createdAt: '2026-10-12T08:00:00.000Z',

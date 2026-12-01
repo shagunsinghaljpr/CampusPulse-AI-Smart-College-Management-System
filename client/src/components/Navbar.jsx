@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Menu, X, Sparkles, User, LogOut, LayoutDashboard, Compass } from 'lucide-react';
+import { Menu, X, Sparkles, LogOut, LayoutDashboard, House } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -30,18 +30,9 @@ export default function Navbar({ activePage = '' }) {
 
       {/* Desktop navigation */}
       <nav className="nav-links desktop-only" aria-label="Main Navigation">
-        <NavLink to="/events" className={({ isActive }) => (isActive ? 'active' : '')}>
-          Events
-        </NavLink>
-        <NavLink to="/notices" className={({ isActive }) => (isActive ? 'active' : '')}>
-          Notices
-        </NavLink>
-        <NavLink to="/timetable" className={({ isActive }) => (isActive ? 'active' : '')}>
-          Timetable
-        </NavLink>
-        <NavLink to="/campus-map" className={({ isActive }) => (isActive ? 'active' : '')}>
-          Campus Map
-        </NavLink>
+        {user && <NavLink to="/home" className={({ isActive }) => (isActive ? 'active' : '')}>Home</NavLink>}
+        <NavLink to="/events" className={({ isActive }) => (isActive ? 'active' : '')}>Events</NavLink>
+        <NavLink to="/notices" className={({ isActive }) => (isActive ? 'active' : '')}>Notices</NavLink>
         <NavLink to="/assistant" className="nav-ai-chip">
           <Sparkles size={14} /> AI Assistant
         </NavLink>
@@ -51,8 +42,8 @@ export default function Navbar({ activePage = '' }) {
       <div className="nav-actions desktop-only">
         {user ? (
           <div className="user-nav-group">
-            <Link to="/dashboard" className="primary-btn small">
-              <LayoutDashboard size={15} /> Dashboard
+            <Link to="/home" className="primary-btn small">
+              <House size={15} /> Home
             </Link>
             <button
               type="button"
@@ -77,7 +68,8 @@ export default function Navbar({ activePage = '' }) {
                 <Link to="/profile" className="dropdown-item" onClick={() => setUserDropdownOpen(false)}>
                   My Profile
                 </Link>
-                <Link to="/dashboard" className="dropdown-item" onClick={() => setUserDropdownOpen(false)}>
+                <Link to="/home" className="dropdown-item" onClick={() => setUserDropdownOpen(false)}>
+                  <LayoutDashboard size={14} />
                   Dashboard
                 </Link>
                 <button
@@ -149,18 +141,9 @@ export default function Navbar({ activePage = '' }) {
               </div>
 
               <nav className="mobile-nav-links">
-                <Link to="/events" onClick={() => setMobileMenuOpen(false)}>
-                  Events
-                </Link>
-                <Link to="/notices" onClick={() => setMobileMenuOpen(false)}>
-                  Notices
-                </Link>
-                <Link to="/timetable" onClick={() => setMobileMenuOpen(false)}>
-                  Timetable
-                </Link>
-                <Link to="/campus-map" onClick={() => setMobileMenuOpen(false)}>
-                  Campus Map
-                </Link>
+                {user && <Link to="/home" onClick={() => setMobileMenuOpen(false)}>Home</Link>}
+                <Link to="/events" onClick={() => setMobileMenuOpen(false)}>Events</Link>
+                <Link to="/notices" onClick={() => setMobileMenuOpen(false)}>Notices</Link>
                 <Link to="/assistant" onClick={() => setMobileMenuOpen(false)} className="ai-highlight">
                   <Sparkles size={16} /> Campus AI Assistant
                 </Link>
@@ -179,11 +162,11 @@ export default function Navbar({ activePage = '' }) {
                       </div>
                     </div>
                     <Link
-                      to="/dashboard"
+                      to="/home"
                       className="primary-btn wide"
                       onClick={() => setMobileMenuOpen(false)}
                     >
-                      Go to Dashboard
+                      Go to Home
                     </Link>
                     <button
                       type="button"

@@ -1,6 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
 import axios from 'axios';
-import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
@@ -16,14 +15,14 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
-import Navbar from '../components/Navbar';
+import CampusAppFrame from '../components/CampusAppFrame';
 import Toast from '../components/Toast';
 import { fadeUp, staggerChildren } from '../animations';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
 export default function LostFoundPage() {
-  const { token, user } = useAuth();
+  const { token } = useAuth();
   const [items, setItems] = useState([]);
   const [form, setForm] = useState({
     type: 'lost',
@@ -36,6 +35,8 @@ export default function LostFoundPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [toast, setToast] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState('');
 
   useEffect(() => {
     axios
@@ -44,8 +45,32 @@ export default function LostFoundPage() {
       .catch(() => setItems([]));
   }, []);
 
+  useEffect(() => {
+    if (!imageFile) {
+      setImagePreview('');
+      return undefined;
+    }
+    const previewUrl = URL.createObjectURL(imageFile);
+    setImagePreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [imageFile]);
+
   const handleChange = (event) => {
     setForm((prev) => ({ ...prev, [event.target.name]: event.target.value }));
+  };
+
+  const handleImageChange = (event) => {
+    const file = event.target.files?.[0] || null;
+    if (file && file.size > 5 * 1024 * 1024) {
+      setToast({
+        type: 'error',
+        title: 'Image is too large',
+        message: 'Choose an image that is 5 MB or smaller.'
+      });
+      event.target.value = '';
+      return;
+    }
+    setImageFile(file);
   };
 
   const handleSubmit = async (event) => {
@@ -61,7 +86,11 @@ export default function LostFoundPage() {
 
     setSubmitting(true);
     try {
-      const response = await axios.post(`${API_BASE}/lost-found`, form, {
+      const payload = new FormData();
+      Object.entries(form).forEach(([key, value]) => payload.append(key, value));
+      if (imageFile) payload.append('image', imageFile);
+
+      const response = await axios.post(`${API_BASE}/lost-found`, payload, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setItems((prev) => [response.data.item, ...prev]);
@@ -77,6 +106,7 @@ export default function LostFoundPage() {
         category: 'Accessories',
         location: ''
       });
+      setImageFile(null);
     } catch (err) {
       setToast({
         type: 'error',
@@ -101,9 +131,7 @@ export default function LostFoundPage() {
   }, [items, filterType, searchQuery]);
 
   return (
-    <div className="page-shell">
-      <Navbar activePage="lost-found" />
-
+    <CampusAppFrame currentPage="Lost & found">
       <main className="container module-content">
         <header className="page-header">
           <div>
@@ -171,6 +199,21 @@ export default function LostFoundPage() {
                 required
                 rows={4}
               />
+
+              <label htmlFor="item-image"><ImageIcon size={15} /> Photo (optional, max 5 MB)</label>
+              <input
+                id="item-image"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleImageChange}
+              />
+              {imagePreview && (
+                <img
+                  src={imagePreview}
+                  alt="Preview of the item"
+                  className="lostfound-image-preview"
+                />
+              )}
 
               <button
                 className="primary-btn wide"
@@ -273,6 +316,6 @@ export default function LostFoundPage() {
       </main>
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />
-    </div>
+    </CampusAppFrame>
   );
 }

@@ -14,6 +14,7 @@ import {
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { fadeUp, staggerChildren, easing } from '../animations';
+import studentsStudying from '../assets/images/students/students-studying.webp';
 
 const isDemoMode = import.meta.env.DEV;
 
@@ -22,7 +23,11 @@ export default function LoginPage() {
   const location = useLocation();
   const { login } = useAuth();
 
-  const [form, setForm] = useState({ email: '', password: '' });
+  const [form, setForm] = useState(
+    isDemoMode
+      ? { email: 'shagunsinghal.pr@gmail.com', password: 'Student@123' }
+      : { email: '', password: '' }
+  );
   const [selectedRole, setSelectedRole] = useState('student');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -55,7 +60,8 @@ export default function LoginPage() {
 
     try {
       await login(form.email, form.password);
-      const redirectTo = location.state?.from || '/dashboard';
+      const requestedPath = location.state?.from;
+      const redirectTo = requestedPath && requestedPath !== '/dashboard' ? requestedPath : '/home';
       navigate(redirectTo, { replace: true });
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed. Please verify credentials.');
@@ -106,6 +112,14 @@ export default function LoginPage() {
               Single sign-on access to academic timetables, attendance verification, digital archives, and confidential student support.
             </p>
           </div>
+
+          <img
+            className="auth-campus-photo"
+            src={studentsStudying}
+            alt="Students studying together with books and a tablet"
+            loading="lazy"
+            decoding="async"
+          />
 
           <div className="auth-feature-pills">
             <span><Sparkles size={14} /> AI Assistance</span>
@@ -165,15 +179,15 @@ export default function LoginPage() {
 
           <form onSubmit={handleSubmit} className="auth-form">
             <label>
-              <span>Institutional Email</span>
+              <span>Institutional Email or Roll Number</span>
               <div className="input-group">
                 <Mail size={17} />
                 <input
                   name="email"
-                  type="email"
+                  type="text"
                   value={form.email}
                   onChange={handleChange}
-                  placeholder="name@campuspulse.edu"
+                  placeholder="Email or roll number"
                   required
                   autoComplete="email"
                 />

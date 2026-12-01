@@ -304,10 +304,28 @@ export const buttonPress = {
 
 // 15. Card elevation
 export const cardHover = {
-  rest: { y: 0, boxShadow: '0 12px 32px rgba(69, 57, 38, 0.07)' },
+  rest: { y: 0, boxShadow: '0 12px 32px rgba(16, 21, 47, 0.07)' },
   hover: {
     y: -4,
-    boxShadow: '0 20px 42px rgba(69, 57, 38, 0.12)',
+    boxShadow: '0 20px 42px rgba(16, 21, 47, 0.12)',
     transition: { duration: 0.24, ease: easing.smoothOut }
   }
 };
+
+export const fadeInUp = slideUp;
+export const fadeInDown = slideDown;
+export const slideInLeft = slideLeft;
+export const slideInRight = slideRight;
+export const staggerContainer = staggerChildren;
+export const staggerItem = {
+  hidden: { opacity: 0, y: 12 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.32, ease: easing.standard }
+  }
+};
+export const pageTransition = pageVariants;
+export const modalAnimation = modalVariants;
+export const buttonHover = buttonPress;
+export const scrollReveal = slideUp;

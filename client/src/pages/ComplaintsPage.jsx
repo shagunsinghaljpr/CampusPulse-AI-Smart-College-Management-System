@@ -1,6 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
 import axios from 'axios';
-import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
@@ -15,14 +14,14 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
-import Navbar from '../components/Navbar';
+import CampusAppFrame from '../components/CampusAppFrame';
 import Toast from '../components/Toast';
 import { fadeUp, staggerChildren } from '../animations';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
 export default function ComplaintsPage() {
-  const { token, user } = useAuth();
+  const { token } = useAuth();
   const [complaints, setComplaints] = useState([]);
   const [form, setForm] = useState({
     title: '',
@@ -89,9 +88,7 @@ export default function ComplaintsPage() {
   }, [complaints, filterCategory]);
 
   return (
-    <div className="page-shell">
-      <Navbar activePage="complaints" />
-
+    <CampusAppFrame currentPage="Complaints & requests">
       <main className="container module-content">
         <header className="page-header">
           <div>
@@ -233,6 +230,6 @@ export default function ComplaintsPage() {
       </main>
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />
-    </div>
+    </CampusAppFrame>
   );
 }

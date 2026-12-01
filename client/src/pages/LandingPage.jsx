@@ -1,5 +1,7 @@
-import { useState, useEffect } from 'react';
-import { motion, useScroll, useTransform } from 'framer-motion';
+import { useState, useEffect, useRef } from 'react';
+import { motion } from 'framer-motion';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
   ArrowRight,
   Bot,
@@ -12,7 +14,6 @@ import {
   ShieldCheck,
   Sparkles,
   Users,
-  Video,
   Zap
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -23,12 +24,14 @@ import AiOrb from '../components/AiOrb';
 import CircularProgress from '../components/CircularProgress';
 import Navbar from '../components/Navbar';
 import InteractiveMap from '../components/InteractiveMap';
+import CampusHeroScene from '../components/CampusHeroScene';
+import campusStudentsPhoto from '../assets/images/campus/campus-students.webp';
 
 const stats = [
-  { label: 'Active Scholar', value: '1', change: 'Shagun Singhal · 25MCAN0042' },
-  { label: 'MCA Semester', value: 'III', change: 'School of Computer Applications' },
-  { label: 'Registered Courses', value: '8', change: 'Semester III · 2026-27' },
-  { label: 'Attendance Record', value: '89.25%', change: '151 of 175 classes' }
+  { label: 'Campus roles', value: '3', change: 'Student, faculty, administrator' },
+  { label: 'Game modes', value: '20', change: 'Learning and campus challenges' },
+  { label: 'News topics', value: '2', change: 'World and India headlines' },
+  { label: 'Attendance tools', value: '1', change: 'QR check-in and attendance summaries' }
 ];
 
 const features = [
@@ -36,7 +39,7 @@ const features = [
     icon: CalendarRange,
     title: 'Adaptive Timetable',
     category: 'Academics',
-    text: 'Real-time schedule synchronization, classroom wayfinding, and visual conflict alerts.'
+    text: 'View course schedules, classroom locations, and campus wayfinding details.'
   },
   {
     icon: Bot,
@@ -46,9 +49,9 @@ const features = [
   },
   {
     icon: ShieldCheck,
-    title: 'Cryptographic Check-in',
+    title: 'QR Attendance Check-in',
     category: 'Security',
-    text: 'Expiring QR attendance tokens bound to verified student enrollment rosters.'
+    text: 'Expiring QR sessions checked against enrolled courses.'
   },
   {
     icon: Users,
@@ -60,6 +63,7 @@ const features = [
 
 export default function LandingPage() {
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
+  const campusFeatureRef = useRef(null);
 
   useEffect(() => {
     const pointerCanHover = window.matchMedia('(hover: hover) and (pointer: fine)');
@@ -73,6 +77,33 @@ export default function LandingPage() {
     };
     window.addEventListener('mousemove', handleMouseMove);
     return () => window.removeEventListener('mousemove', handleMouseMove);
+  }, []);
+
+  useEffect(() => {
+    if (!campusFeatureRef.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return undefined;
+    }
+
+    gsap.registerPlugin(ScrollTrigger);
+    const context = gsap.context(() => {
+      gsap.fromTo(
+        '.campus-life-photo',
+        { opacity: 0, y: 28 },
+        {
+          opacity: 1,
+          y: 0,
+          duration: 0.75,
+          ease: 'power3.out',
+          scrollTrigger: {
+            trigger: campusFeatureRef.current,
+            start: 'top 82%',
+            toggleActions: 'play none none reverse'
+          }
+        }
+      );
+    }, campusFeatureRef);
+
+    return () => context.revert();
   }, []);
 
   const headlineWords = ['Intelligent,', 'unified,', 'and', 'human-centered', 'campus', 'life.'];
@@ -205,49 +236,54 @@ export default function LandingPage() {
               <div className="panel-header">
                 <div className="panel-header-badge">
                   <span className="live-dot" />
-                  <span>CampusPulse Executive Hub</span>
+                  <span>CampusPulse Workspace Preview</span>
                 </div>
-                <span className="pill tiny muted">Real-time Feed</span>
+                <span className="pill tiny muted">Feature preview</span>
+              </div>
+
+              <div className="hero-learning-artwork">
+                <CampusHeroScene />
+                <span className="hero-artwork-credit">
+                  Cap by <a href="https://poly.pizza/m/4v0sRFH6PN9" target="_blank" rel="noreferrer">Poly by Google · CC BY 3.0</a>
+                </span>
               </div>
 
               {/* Central preview grid */}
               <div className="metric-grid">
                 <div className="metric-box">
                   <div className="metric-box-top">
-                    <span>Attendance Rate</span>
-                    <span className="pill tiny success">89.25%</span>
+                    <span>Attendance insights</span>
+                    <span className="pill tiny success">Present / absent</span>
                   </div>
-                  <strong>89.25%</strong>
-                  <div className="metric-trend text-success">
-                    <span className="trend-arrow">↑</span> +3.2% vs last term
-                  </div>
+                  <strong>Visual</strong>
+                  <span className="metric-sub">View your records after sign-in</span>
                 </div>
 
                 <div className="metric-box">
                   <div className="metric-box-top">
-                    <span>Active Modules</span>
-                    <span className="pill tiny">Online</span>
+                    <span>Campus tools</span>
+                    <span className="pill tiny">Workspace</span>
                   </div>
-                  <strong>14</strong>
-                  <span className="metric-sub">All systems nominal</span>
+                  <strong>Unified</strong>
+                  <span className="metric-sub">Academics and campus services</span>
                 </div>
 
                 <div className="metric-box">
                   <div className="metric-box-top">
-                    <span>Upcoming Events</span>
-                    <span className="pill tiny">7 days</span>
+                    <span>Campus events</span>
+                    <span className="pill tiny">Explore</span>
                   </div>
-                  <strong>12</strong>
-                  <span className="metric-sub">Hackathon & Seminars</span>
+                  <strong>Discover</strong>
+                  <span className="metric-sub">Dates, venues, and details</span>
                 </div>
 
                 <div className="metric-box">
                   <div className="metric-box-top">
-                    <span>Avg AI Response</span>
-                    <span className="pill tiny">Gemini</span>
+                    <span>Campus AI</span>
+                    <span className="pill tiny">Context-aware</span>
                   </div>
-                  <strong>1.2s</strong>
-                  <span className="metric-sub">Grounded campus FAQ</span>
+                  <strong>Grounded</strong>
+                  <span className="metric-sub">Answers use available campus information</span>
                 </div>
               </div>
 
@@ -263,8 +299,8 @@ export default function LandingPage() {
                   <GraduationCap size={18} />
                 </div>
                 <div>
-                  <strong>Next: Advanced Front-End Frameworks</strong>
-                  <span>Lab 204 · Begins in 15 mins</span>
+                  <strong>Your timetable</strong>
+                  <span>See class times and rooms after sign-in</span>
                 </div>
               </motion.div>
 
@@ -278,8 +314,8 @@ export default function LandingPage() {
               >
                 <AiOrb state="responding" size={34} />
                 <div>
-                  <strong>AI </strong>
-                  <span>Attendance record validated for MCA310A</span>
+                  <strong>Campus AI</strong>
+                  <span>Ask about your campus information</span>
                 </div>
               </motion.div>
             </div>
@@ -350,10 +386,34 @@ export default function LandingPage() {
         <section className="campus-map-section container">
           <div className="section-heading">
             <span className="eyebrow alt">Wayfinding & Facilities</span>
-            <h2>Explore the campus in real-time.</h2>
-            <p>Click any university building below to view live vacancies, departments, and walking paths.</p>
+            <h2>Explore campus facilities.</h2>
+            <p>This interactive preview demonstrates how building details and wayfinding can be presented.</p>
           </div>
           <InteractiveMap />
+        </section>
+
+        <section className="campus-life-feature container" ref={campusFeatureRef}>
+          <div className="campus-life-photo">
+            <img
+              src={campusStudentsPhoto}
+              alt="University students walking together across campus"
+              loading="lazy"
+              decoding="async"
+            />
+            <div className="campus-photo-caption">Campus life, connected</div>
+          </div>
+          <div className="campus-life-copy">
+            <span className="eyebrow alt">Beyond the classroom</span>
+            <h2>One campus, closer to everything.</h2>
+            <p>
+              Keep academic tools, campus services, events, and people within reach on the devices you use every day.
+            </p>
+            <div className="campus-life-points" aria-label="CampusPulse works across devices">
+              <span>Phone</span>
+              <span>Tablet</span>
+              <span>Desktop</span>
+            </div>
+          </div>
         </section>
 
         {/* AI & STUDENT SUCCESS SHOWCASE */}
@@ -374,11 +434,11 @@ export default function LandingPage() {
             </div>
             <div className="chat-preview">
               <div className="bubble bot">
-                Hello Shagun! How can I assist you with your academic schedule today?
+                Hello! What campus information can I help you find?
               </div>
-              <div className="bubble user">What is my current attendance for Semester III?</div>
+              <div className="bubble user">How can I check my attendance?</div>
               <div className="bubble bot">
-                Your attendance is <strong>89.25%</strong> (151 of 175 classes). You are above the 75% examination threshold.
+                Sign in to view your recorded attendance and present/absent totals.
               </div>
             </div>
             <Link to="/assistant" className="primary-btn small">
@@ -443,7 +503,7 @@ export default function LandingPage() {
             <div>
               <strong>Campus Life</strong>
               <Link to="/events">Events</Link>
-              <Link to="/dining">Dining Hub</Link>
+              <Link to="/food-hub">Food Hub</Link>
               <Link to="/campus-map">Campus Map</Link>
             </div>
             <div>

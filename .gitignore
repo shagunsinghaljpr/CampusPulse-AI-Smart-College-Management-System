@@ -5,4 +5,5 @@ client/dist/
 .env
 client/.env
 server/.env
+server/uploads/
 npm-debug.log*

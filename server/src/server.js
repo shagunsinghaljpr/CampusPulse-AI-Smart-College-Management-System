@@ -6,9 +6,25 @@ import dotenv from 'dotenv';
 import nodemailer from 'nodemailer';
 import QRCode from 'qrcode';
 import { v4 as uuidv4 } from 'uuid';
+import multer from 'multer';
+import { fileTypeFromBuffer } from 'file-type';
+import { Server as SocketIOServer } from 'socket.io';
+import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { connectDB } from './config/db.js';
 import { modelsByCollection } from './models/index.js';
+import { configureArena } from './realtime/arena.js';
+import { createFoodRouter } from './routes/food.js';
+import {
+  foodCategories as seedFoodCategories,
+  foodCoupons as seedFoodCoupons,
+  foodItems as seedFoodItems,
+  foodRestaurants as seedFoodRestaurants
+} from './data/foodData.js';
 import {
   announcements,
   assignments,
@@ -32,12 +48,40 @@ import {
 dotenv.config();
 
 const app = express();
+const httpServer = createServer(app);
 const PORT = Number(process.env.PORT) || 5001;
 const isProduction = process.env.NODE_ENV === 'production';
 const JWT_SECRET = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'campuspulse-demo-secret');
 const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:4173';
+const SERVER_DIRECTORY = dirname(fileURLToPath(import.meta.url));
+const UPLOAD_ROOT = resolve(SERVER_DIRECTORY, '../uploads');
+const LOST_FOUND_UPLOADS = resolve(UPLOAD_ROOT, 'lost-found');
+const FOOD_UPLOADS = resolve(UPLOAD_ROOT, 'food');
+const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const imageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, callback) => {
+    if (!ALLOWED_IMAGE_TYPES.has(file.mimetype)) {
+      return callback(new Error('Only JPEG, PNG, or WebP images are allowed.'));
+    }
+    return callback(null, true);
+  }
+});
 const WEEK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const isMongoConnected = { value: false };
+const newsFeeds = {
+  world: {
+    label: 'The Hindu · World',
+    url: 'https://www.thehindu.com/news/international/feeder/default.rss'
+  },
+  india: {
+    label: 'The Hindu · India',
+    url: 'https://www.thehindu.com/news/national/feeder/default.rss'
+  }
+};
+const newsCache = new Map();
+const NEWS_CACHE_TTL = 10 * 60 * 1000;
 
 if (isProduction && JWT_SECRET.length < 32) {
   throw new Error('JWT_SECRET must be at least 32 characters when NODE_ENV=production.');
@@ -54,6 +98,7 @@ const appState = {
   })),
   announcements: isProduction ? [] : [...announcements],
   assignments: isProduction ? [] : [...assignments],
+  assignmentSubmissions: [],
   attendanceRecords: isProduction ? [] : [...attendanceRecords],
   attendanceSessions: isProduction ? [] : [...attendanceSessions],
   complaints: isProduction ? [] : [...complaints],
@@ -68,7 +113,15 @@ const appState = {
   placements: isProduction ? [] : [...placements],
   lostFound: isProduction ? [] : [...lostFound],
   resources: isProduction ? [] : [...resources],
-  timetable: isProduction ? [] : [...timetable]
+  timetable: isProduction ? [] : [...timetable],
+  foodCategories: [...seedFoodCategories],
+  foodRestaurants: isProduction ? [] : [...seedFoodRestaurants],
+  foodItems: isProduction ? [] : [...seedFoodItems],
+  foodCarts: [],
+  foodAddresses: [],
+  foodCoupons: isProduction ? [] : [...seedFoodCoupons],
+  foodOrders: [],
+  foodPayments: []
 };
 
 function createToken(user) {
@@ -87,6 +140,17 @@ function sanitizeUser(user) {
 
 function findUserByEmail(email) {
   return appState.users.find((user) => user.email.toLowerCase() === String(email).toLowerCase());
+}
+
+function findUserByLoginIdentifier(identifier) {
+  const normalized = String(identifier).trim().toLowerCase();
+  return appState.users.find((user) =>
+    user.email?.toLowerCase() === normalized ||
+    user.studentId?.toLowerCase() === normalized ||
+    user.enrollmentNumber?.toLowerCase() === normalized ||
+    user.rollNo?.toLowerCase() === normalized ||
+    user.applicationId?.toLowerCase() === normalized
+  );
 }
 
 function findUserById(id) {
@@ -109,6 +173,11 @@ function normalizeRole(role) {
 async function persistItem(collection, item) {
   if (!isMongoConnected.value) return;
   await modelsByCollection[collection].replaceOne({ id: item.id }, item, { upsert: true });
+}
+
+async function deletePersistedItem(collection, id) {
+  if (!isMongoConnected.value) return;
+  await modelsByCollection[collection].deleteOne({ id });
 }
 
 async function loadOrSeedMongoData() {
@@ -168,9 +237,23 @@ function getCourse(courseId) {
   return appState.courses.find((course) => course.id === courseId);
 }
 
+function getAssignmentSubmission(assignmentId, studentId) {
+  return appState.assignmentSubmissions.find(
+    (submission) => submission.assignmentId === assignmentId && submission.studentId === studentId
+  ) || null;
+}
+
 function getStudentAttendance(studentId) {
   const student = findUserById(studentId);
-  if (student?.attendanceSummary) return student.attendanceSummary;
+  if (student?.attendanceSummary) {
+    const present = Number(student.attendanceSummary.present) || 0;
+    const total = Number(student.attendanceSummary.total) || 0;
+    return {
+      ...student.attendanceSummary,
+      percentage: total ? Number(((present / total) * 100).toFixed(2)) : 0,
+      absent: Math.max(0, total - present)
+    };
+  }
   const courseIds = student?.enrolledCourseIds || [];
   const sessions = appState.attendanceSessions.filter((session) => courseIds.includes(session.courseId));
   const attendedIds = new Set(
@@ -216,7 +299,8 @@ function buildStudentDashboard(student) {
     })),
     assignments: upcomingAssignments.map((assignment) => ({
       ...assignment,
-      course: getCourse(assignment.courseId)
+      course: getCourse(assignment.courseId),
+      submission: getAssignmentSubmission(assignment.id, student.id)
     })),
     announcements: noticesForRole('students').slice(0, 4),
     events: appState.events.slice(0, 3),
@@ -345,6 +429,65 @@ function asyncHandler(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
 }
 
+function decodeXmlText(value) {
+  return String(value || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (entity, value) => {
+      const namedEntities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+      if (value[0] !== '#') return namedEntities[value.toLowerCase()] || entity;
+      const codePoint = value[1].toLowerCase() === 'x'
+        ? Number.parseInt(value.slice(2), 16)
+        : Number.parseInt(value.slice(1), 10);
+      return Number.isInteger(codePoint) && codePoint > 0 && codePoint <= 0x10ffff
+        ? String.fromCodePoint(codePoint)
+        : '';
+    })
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function readRssTag(xml, tagName) {
+  const escapedTag = tagName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = xml.match(new RegExp(`<${escapedTag}\\b[^>]*>([\\s\\S]*?)<\\/${escapedTag}>`, 'i'));
+  return match ? decodeXmlText(match[1]) : '';
+}
+
+function trustedNewsUrl(value, image = false) {
+  try {
+    const url = new URL(value);
+    const trustedHosts = image
+      ? ['th-i.thgim.com', 'www.thehindu.com', 'thehindu.com']
+      : ['www.thehindu.com', 'thehindu.com'];
+    return url.protocol === 'https:' && trustedHosts.includes(url.hostname) ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
+function parseHinduFeed(xml, source) {
+  return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)]
+    .slice(0, 10)
+    .map(([, item]) => {
+      const mediaImage = item.match(/<media:content\b[^>]*\burl=["']([^"']+)["'][^>]*\/?>/i);
+      const imageTag = item.match(/<enclosure\b[^>]*\burl=["']([^"']+)["'][^>]*\/?>/i);
+      const published = readRssTag(item, 'pubDate');
+      const publishedAt = published && Number.isFinite(Date.parse(published))
+        ? new Date(published).toISOString()
+        : null;
+
+      return {
+        title: readRssTag(item, 'title').slice(0, 220),
+        summary: readRssTag(item, 'description').slice(0, 320),
+        link: trustedNewsUrl(readRssTag(item, 'link')),
+        image: trustedNewsUrl(mediaImage?.[1] || imageTag?.[1], true),
+        publishedAt,
+        source
+      };
+    })
+    .filter((item) => item.title && item.link);
+}
+
 app.use(cors({
   origin: (origin, callback) => {
     const isLocalDevelopmentOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin || '');
@@ -352,6 +495,24 @@ app.use(cors({
     return callback(new Error('Origin is not allowed by the CampusPulse API.'));
   },
   credentials: true
+}));
+app.use('/uploads/lost-found', express.static(LOST_FOUND_UPLOADS, {
+  dotfiles: 'deny',
+  index: false,
+  immutable: true,
+  maxAge: '1y',
+  setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff')
+}));
+app.use('/uploads/food', express.static(FOOD_UPLOADS, {
+  dotfiles: 'deny',
+  index: false,
+  immutable: true,
+  maxAge: '1y',
+  setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff')
+}));
+app.use('/api/food/payments/webhook', express.raw({
+  type: 'application/json',
+  limit: '64kb'
 }));
 app.use(express.json({ limit: '1mb' }));
 app.use((req, res, next) => {
@@ -362,6 +523,30 @@ app.use((req, res, next) => {
   return next();
 });
 
+const io = new SocketIOServer(httpServer, {
+  cors: {
+    origin: (origin, callback) => {
+      const isLocalDevelopmentOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin || '');
+      if (!origin || origin === CLIENT_URL || (!isProduction && isLocalDevelopmentOrigin)) return callback(null, true);
+      return callback(new Error('Origin is not allowed by the CampusPulse API.'));
+    },
+    credentials: true
+  }
+});
+configureArena(io, { jwtSecret: JWT_SECRET, findUserById });
+app.use('/api/food', createFoodRouter({
+  requireAuth,
+  requireRole,
+  asyncHandler,
+  appState,
+  persistItem,
+  deletePersistedItem,
+  imageUpload,
+  fileTypeFromBuffer,
+  allowedImageTypes: ALLOWED_IMAGE_TYPES,
+  foodUploads: FOOD_UPLOADS
+}));
+
 app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
@@ -370,6 +555,57 @@ app.get('/api/health', (req, res) => {
     timestamp: new Date().toISOString()
   });
 });
+
+app.get('/api/news', requireAuth, asyncHandler(async (req, res) => {
+  const topic = req.query.topic === undefined ? 'world' : req.query.topic;
+  if (typeof topic !== 'string') return res.status(400).json({ message: 'Choose a supported news topic: world or india.' });
+  const feed = newsFeeds[topic];
+  if (!feed) return res.status(400).json({ message: 'Choose a supported news topic: world or india.' });
+
+  const cached = newsCache.get(topic);
+  if (cached && Date.now() - cached.fetchedAt < NEWS_CACHE_TTL) {
+    return res.json({ data: { ...cached.data, stale: false } });
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(feed.url, {
+      headers: { Accept: 'application/rss+xml, application/xml, text/xml;q=0.9' },
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error(`Publisher RSS returned HTTP ${response.status}.`);
+    const xml = await response.text();
+    const articles = parseHinduFeed(xml, feed.label);
+    if (!articles.length) throw new Error('Publisher RSS did not contain usable headlines.');
+
+    const data = {
+      source: feed.label,
+      sourceUrl: topic === 'india'
+        ? 'https://www.thehindu.com/news/national/'
+        : 'https://www.thehindu.com/news/international/',
+      updatedAt: new Date().toISOString(),
+      stale: false,
+      articles
+    };
+    newsCache.set(topic, { data, fetchedAt: Date.now() });
+    return res.json({ data });
+  } catch (error) {
+    if (cached) {
+      return res.json({
+        data: {
+          ...cached.data,
+          stale: true,
+          warning: 'The publisher feed is temporarily unavailable. Showing the last saved headlines.'
+        }
+      });
+    }
+    console.error(`Could not load ${feed.label} RSS feed.`, error);
+    return res.status(502).json({ message: 'The news feed is temporarily unavailable. Please try again.' });
+  } finally {
+    clearTimeout(timeout);
+  }
+}));
 
 app.post('/api/auth/register', asyncHandler(async (req, res) => {
   const { name, email, password, role, department, studentId, phone } = req.body;
@@ -435,7 +671,7 @@ app.post('/api/auth/login', (req, res) => {
     return res.status(400).json({ message: 'Email and password are required.' });
   }
 
-  const user = findUserByEmail(email.trim());
+  const user = findUserByLoginIdentifier(email.trim());
   if (!user) {
     return res.status(401).json({ message: 'Invalid credentials.' });
   }
@@ -739,25 +975,50 @@ app.get('/api/assignments', requireAuth, (req, res) => {
       ? appState.assignments.filter((assignment) => (user.enrolledCourseIds || []).includes(assignment.courseId))
       : appState.assignments.filter((assignment) => assignment.facultyId === user.id);
 
-  res.json({ data: filtered });
+  const data = filtered.map((assignment) => ({
+    ...assignment,
+    ...(user.role === 'student'
+      ? { submission: getAssignmentSubmission(assignment.id, user.id) }
+      : {})
+  }));
+  res.json({ data });
 });
 
-app.post('/api/assignments/:id/submit', requireAuth, requireRole('student'), (req, res) => {
+app.post('/api/assignments/:id/submit', requireAuth, requireRole('student'), asyncHandler(async (req, res) => {
   const assignment = appState.assignments.find((item) => item.id === req.params.id);
   if (!assignment) {
     return res.status(404).json({ message: 'Assignment not found.' });
   }
 
-  res.json({
-    message: 'Assignment submitted successfully.',
-    data: {
-      assignmentId: assignment.id,
-      studentId: req.user.id,
-      status: 'Submitted',
-      submittedAt: new Date().toISOString()
-    }
-  });
-});
+  const student = findUserById(req.user.id);
+  if (!(student.enrolledCourseIds || []).includes(assignment.courseId)) {
+    return res.status(403).json({ message: 'You are not enrolled in this assignment course.' });
+  }
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+  if (!text || text.length > 10000) {
+    return res.status(400).json({ message: 'Provide a submission response of 1 to 10,000 characters.' });
+  }
+
+  const existing = getAssignmentSubmission(assignment.id, student.id);
+  const submission = {
+    id: existing?.id || uuidv4(),
+    assignmentId: assignment.id,
+    studentId: student.id,
+    text,
+    status: 'Submitted',
+    submittedAt: new Date().toISOString()
+  };
+  if (existing) {
+    appState.assignmentSubmissions = appState.assignmentSubmissions.map((item) =>
+      item.id === existing.id ? submission : item
+    );
+  } else {
+    appState.assignmentSubmissions.push(submission);
+  }
+  await persistItem('assignmentSubmissions', submission);
+
+  return res.json({ message: 'Assignment submission saved.', data: submission });
+}));
 
 app.get('/api/complaints', requireAuth, (req, res) => {
   const user = findUserById(req.user.id);
@@ -833,26 +1094,57 @@ app.get('/api/lost-found', (req, res) => {
   res.json({ data: appState.lostFound });
 });
 
-app.post('/api/lost-found', requireAuth, asyncHandler(async (req, res) => {
-  const { type, title, description, category, location, image } = req.body;
-  if (!title || !description || !category || !location) {
+app.post('/api/lost-found', requireAuth, imageUpload.single('image'), asyncHandler(async (req, res) => {
+  const { type, title, description, category, location } = req.body;
+  const listingType = type || 'lost';
+  if (!['lost', 'found'].includes(listingType) ||
+      typeof title !== 'string' || !title.trim() || title.trim().length > 120 ||
+      typeof description !== 'string' || !description.trim() || description.trim().length > 1000 ||
+      typeof category !== 'string' || !category.trim() || category.trim().length > 60 ||
+      typeof location !== 'string' || !location.trim() || location.trim().length > 120) {
     return res.status(400).json({ message: 'Title, description, category, and location are required.' });
+  }
+
+  let savedImagePath;
+  let image;
+  if (req.file) {
+    const detected = await fileTypeFromBuffer(req.file.buffer);
+    if (!detected || !ALLOWED_IMAGE_TYPES.has(detected.mime) || !['jpg', 'png', 'webp'].includes(detected.ext)) {
+      return res.status(400).json({ message: 'The uploaded file is not a supported JPEG, PNG, or WebP image.' });
+    }
+    const filename = `${randomUUID()}.${detected.ext}`;
+    savedImagePath = join(LOST_FOUND_UPLOADS, filename);
+    await mkdir(LOST_FOUND_UPLOADS, { recursive: true });
+    await writeFile(savedImagePath, req.file.buffer, { flag: 'wx' });
+    image = `/uploads/lost-found/${filename}`;
   }
 
   const item = {
     id: uuidv4(),
-    type: type || 'lost',
-    title,
-    description,
-    category,
-    location,
+    type: listingType,
+    title: title.trim(),
+    description: description.trim(),
+    category: category.trim(),
+    location: location.trim(),
     status: 'Open',
     createdAt: new Date().toISOString(),
-    image: image || 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=800&q=80'
+    image: image || null
   };
 
   appState.lostFound.unshift(item);
-  await persistItem('lostFound', item);
+  try {
+    await persistItem('lostFound', item);
+  } catch (error) {
+    appState.lostFound = appState.lostFound.filter((entry) => entry.id !== item.id);
+    if (savedImagePath) {
+      try {
+        await unlink(savedImagePath);
+      } catch (cleanupError) {
+        console.error('Could not remove an image after its listing failed to save:', cleanupError);
+      }
+    }
+    throw error;
+  }
   return res.status(201).json({ message: 'Lost and found item recorded.', item });
 }));
 
@@ -1059,6 +1351,18 @@ app.get('/api/stats', requireAuth, (req, res) => {
 
 app.use((err, req, res, next) => {
   console.error(err);
+  if (res.headersSent) return next(err);
+  if (err instanceof multer.MulterError) {
+    const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    return res.status(status).json({
+      message: err.code === 'LIMIT_FILE_SIZE'
+        ? 'Image must be 5 MB or smaller.'
+        : 'Upload one image at a time.'
+    });
+  }
+  if (err.message === 'Only JPEG, PNG, or WebP images are allowed.') {
+    return res.status(400).json({ message: err.message });
+  }
   res.status(500).json({ message: 'Internal server error.' });
 });
 
@@ -1066,7 +1370,7 @@ const startServer = async () => {
   isMongoConnected.value = await connectDB();
   if (isMongoConnected.value) await loadOrSeedMongoData();
   if (isProduction) await ensureInitialAdmin();
-  app.listen(PORT, () => {
+  httpServer.listen(PORT, () => {
     console.log(`CampusPulse AI API running on http://localhost:${PORT}`);
   });
 };

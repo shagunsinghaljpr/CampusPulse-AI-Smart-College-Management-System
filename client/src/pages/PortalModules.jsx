@@ -42,7 +42,7 @@ import {
 import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { fadeUp, staggerChildren, cardHover, easing } from '../animations';
 import CircularProgress from '../components/CircularProgress';
 import AnimatedNumber from '../components/AnimatedNumber';
@@ -50,6 +50,7 @@ import TiltCard from '../components/TiltCard';
 import InteractiveMap from '../components/InteractiveMap';
 import LectureViewerModal from '../components/LectureViewerModal';
 import Modal from '../components/Modal';
+import CampusAppFrame from '../components/CampusAppFrame';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -59,41 +60,9 @@ function api(token) {
 }
 
 export function ModuleFrame({ eyebrow, title, description, children, activeNav = '' }) {
-  const { user } = useAuth();
   return (
-    <div className="page-shell module-page">
-      <header className="module-topbar container">
-        <Link to="/dashboard" className="brand-wrap">
-          <div className="brand-mark">CP</div>
-          <div className="brand-text">
-            <span className="brand-title">CampusPulse</span>
-            <span className="brand-tag">AI Platform</span>
-          </div>
-        </Link>
-        <nav className="module-nav" aria-label="Campus modules">
-          <Link to="/dashboard">Dashboard</Link>
-          <Link to="/profile">Profile</Link>
-          <Link to="/notices">Notices</Link>
-          <Link to="/notifications">Alerts</Link>
-          <Link to="/resources">Resources</Link>
-          <Link to="/library">Library</Link>
-          <Link to="/timetable">Timetable</Link>
-          <Link to="/attendance">Attendance</Link>
-          <Link to="/events">Events</Link>
-          <Link to="/support">Support</Link>
-          <Link to="/dining">Dining</Link>
-          <Link to="/certificates">Certificates</Link>
-          <Link to="/campus-map">Map</Link>
-          {user?.role === 'admin' && <Link to="/admin">Admin</Link>}
-        </nav>
-        <div className="module-topbar-actions">
-          <Link to="/assistant" className="link-btn primary small">
-            <Sparkles size={14} /> Campus AI
-          </Link>
-        </div>
-      </header>
-
-      <main className="container module-content">
+    <CampusAppFrame currentPage={title}>
+      <main className="module-content module-frame-content">
         <motion.div
           className="module-title"
           initial={{ opacity: 0, y: 14 }}
@@ -106,7 +75,7 @@ export function ModuleFrame({ eyebrow, title, description, children, activeNav =
         </motion.div>
         {children}
       </main>
-    </div>
+    </CampusAppFrame>
   );
 }
 
@@ -534,6 +503,8 @@ export function ResourcesPage() {
                 className="resource-card glass-panel"
                 key={resource.id}
                 variants={fadeUp}
+                whileHover={{ y: -4, transition: { duration: 0.18 } }}
+                whileTap={{ scale: 0.99 }}
               >
                 <div className="resource-icon">
                   <Icon size={22} />
@@ -800,6 +771,8 @@ export function LibraryPage() {
                   className="resource-card glass-panel"
                   key={item.id}
                   variants={fadeUp}
+                  whileHover={{ y: -4, transition: { duration: 0.18 } }}
+                  whileTap={{ scale: 0.99 }}
                 >
                   <div className="resource-icon">
                     <BookText size={22} />
@@ -885,6 +858,8 @@ export function AdmissionsPage() {
               className="resource-card glass-panel"
               key={entry.id}
               variants={fadeUp}
+              whileHover={{ y: -4, transition: { duration: 0.18 } }}
+              whileTap={{ scale: 0.99 }}
             >
               <div className="resource-icon">
                 <Award size={22} />
@@ -948,6 +923,8 @@ export function PlacementsPage() {
               className="resource-card glass-panel"
               key={drive.id}
               variants={fadeUp}
+              whileHover={{ y: -4, transition: { duration: 0.18 } }}
+              whileTap={{ scale: 0.99 }}
             >
               <div className="resource-icon">
                 <BriefcaseBusiness size={22} />
@@ -1076,6 +1053,15 @@ export function AttendancePage() {
   const minutes = Math.floor(timeLeft / 60);
   const seconds = timeLeft % 60;
   const timeFormatted = `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
+  const attendancePresent = Number(attendance?.summary?.present) || 0;
+  const attendanceTotal = Number(attendance?.summary?.total) || 0;
+  const attendancePercentage = attendanceTotal
+    ? Number(((attendancePresent / attendanceTotal) * 100).toFixed(1))
+    : 0;
+  const attendanceChartData = [
+    { name: 'Present', value: attendancePresent },
+    { name: 'Absent', value: Math.max(0, attendanceTotal - attendancePresent) }
+  ];
 
   return (
     <ModuleFrame
@@ -1089,25 +1075,47 @@ export function AttendancePage() {
       {user?.role === 'student' ? (
         <>
           <div className="attendance-hero glass-panel">
-            <CircularProgress
-              value={attendance?.summary?.percentage || 0}
-              size={120}
-              strokeWidth={10}
-              color="var(--primary)"
-              sublabel="Attendance"
-            />
+            <div className="attendance-pie-chart">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={attendanceChartData}
+                    dataKey="value"
+                    nameKey="name"
+                    innerRadius="68%"
+                    outerRadius="92%"
+                    paddingAngle={2}
+                    stroke="none"
+                    startAngle={90}
+                    endAngle={-270}
+                  >
+                    <Cell fill="#267B78" />
+                    <Cell fill="#E4E9E8" />
+                  </Pie>
+                  <Tooltip formatter={(value, name) => [`${value} classes`, name]} />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="attendance-pie-center">
+                <strong>{attendancePercentage}%</strong>
+                <span>Attended</span>
+              </div>
+            </div>
             <div className="attendance-hero-copy">
               <span className="eyebrow alt">Official Record</span>
               <h2>Overall Attendance Status</h2>
               <p>
-                <strong>{attendance?.summary?.present || 0}</strong> attended out of{' '}
-                <strong>{attendance?.summary?.total || 0}</strong> registered lectures.
+                <strong>{attendancePresent}</strong> attended out of{' '}
+                <strong>{attendanceTotal}</strong> registered lectures.
               </p>
               <div className="attendance-status-tags">
-                <span className="pill success">
-                  <CheckCircle2 size={13} /> Good Academic Standing
+                <span className={`pill ${attendancePercentage >= 75 ? 'success' : 'warning'}`}>
+                  <CheckCircle2 size={13} /> {attendancePercentage >= 75 ? 'Good Academic Standing' : 'Below attendance threshold'}
                 </span>
                 <span className="pill muted">Threshold: 75%</span>
+              </div>
+              <div className="attendance-pie-legend">
+                <span><i className="present" /> Present <strong>{attendancePresent}</strong></span>
+                <span><i className="absent" /> Absent <strong>{Math.max(0, attendanceTotal - attendancePresent)}</strong></span>
               </div>
             </div>
           </div>

@@ -15,6 +15,7 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { easing } from '../animations';
+import studentsStudying from '../assets/images/students/students-studying.webp';
 
 export default function RegisterPage() {
   const navigate = useNavigate();
@@ -58,7 +59,7 @@ export default function RegisterPage() {
 
     try {
       await register(form);
-      navigate('/dashboard');
+      navigate('/home');
     } catch (err) {
       setError(err.response?.data?.message || 'Registration failed. Please review details.');
     } finally {
@@ -99,6 +100,14 @@ export default function RegisterPage() {
               Connect with fellow researchers, verify your class presence with cryptographic QR check-in, and query campus-aware AI models.
             </p>
           </div>
+
+          <img
+            className="auth-campus-photo"
+            src={studentsStudying}
+            alt="Students studying together with books and a tablet"
+            loading="lazy"
+            decoding="async"
+          />
 
           <div className="auth-feature-pills">
             <span><GraduationCap size={14} /> Student Records</span>

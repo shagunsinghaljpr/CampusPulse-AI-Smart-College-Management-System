@@ -1,12 +1,14 @@
 import { lazy, Suspense } from 'react';
-import { motion, MotionConfig } from 'framer-motion';
+import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
+import CampusBackgroundVideo from './components/CampusBackgroundVideo';
 
 const LandingPage = lazy(() => import('./pages/LandingPage'));
+const UserHomePage = lazy(() => import('./pages/UserHomePage'));
+const NewsPage = lazy(() => import('./pages/NewsPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
-const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const EventsPage = lazy(() => import('./pages/EventsPage'));
 const ComplaintsPage = lazy(() => import('./pages/ComplaintsPage'));
 const LostFoundPage = lazy(() => import('./pages/LostFoundPage'));
@@ -21,8 +23,10 @@ const ProfilePage = lazy(() => import('./pages/PortalModules').then((module) => 
 const TimetablePage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.TimetablePage })));
 const AttendancePage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.AttendancePage })));
 const AdminPage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.AdminPage })));
+const GamesPage = lazy(() => import('./pages/GamesPage'));
+const FoodAdminPage = lazy(() => import('./pages/FoodAdminPage'));
 const SupportPage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.SupportPage })));
-const DiningPage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.DiningPage })));
+const FoodHubPage = lazy(() => import('./pages/FoodHubPage'));
 const CertificatesPage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.CertificatesPage })));
 const CampusMapPage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.CampusMapPage })));
 
@@ -40,8 +44,15 @@ function PublicRoute({ children }) {
   const { user, loading } = useAuth();
 
   if (loading) return <div className="loading-shell">Loading CampusPulse...</div>;
-  if (user) return <Navigate to="/dashboard" replace />;
+  if (user) return <Navigate to="/home" replace />;
   return children;
+}
+
+function HomeRoute() {
+  const { user, loading } = useAuth();
+
+  if (loading) return <div className="loading-shell">Loading CampusPulse...</div>;
+  return user ? <UserHomePage /> : <LandingPage />;
 }
 
 export default function App() {
@@ -49,30 +60,35 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
+      <CampusBackgroundVideo />
       <a className="skip-link" href="#main-content">Skip to main content</a>
-      <motion.div
-        id="main-content"
-        className="page-transition-shell"
-        key={location.pathname}
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-        tabIndex={-1}
-      >
-        <Suspense fallback={<div className="loading-shell" role="status">Loading CampusPulse…</div>}>
-          <Routes>
-          <Route path="/" element={<LandingPage />} />
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          id="main-content"
+          className="page-transition-shell"
+          key={location.pathname}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          tabIndex={-1}
+        >
+          <Suspense fallback={<div className="loading-shell" role="status">Loading CampusPulse…</div>}>
+            <Routes>
+          <Route path="/" element={<HomeRoute />} />
+          <Route
+            path="/home"
+            element={
+              <ProtectedRoute>
+                <UserHomePage />
+              </ProtectedRoute>
+            }
+          />
           <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
           <Route path="/register" element={<PublicRoute><RegisterPage /></PublicRoute>} />
-        <Route
-          path="/dashboard"
-          element={
-            <ProtectedRoute>
-              <DashboardPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="/notices" element={<NoticesPage />} />
+        <Route path="/dashboard" element={<Navigate to="/home" replace />} />
+        <Route path="/notices" element={<ProtectedRoute><NoticesPage /></ProtectedRoute>} />
+        <Route path="/news" element={<ProtectedRoute><NewsPage /></ProtectedRoute>} />
         <Route
           path="/resources"
           element={
@@ -145,9 +161,17 @@ export default function App() {
             </ProtectedRoute>
           }
         />
-        <Route path="/events" element={<EventsPage />} />
-        <Route path="/complaints" element={<ComplaintsPage />} />
-        <Route path="/lost-found" element={<LostFoundPage />} />
+        <Route
+          path="/games"
+          element={
+            <ProtectedRoute>
+              <GamesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/events" element={<ProtectedRoute><EventsPage /></ProtectedRoute>} />
+        <Route path="/complaints" element={<ProtectedRoute><ComplaintsPage /></ProtectedRoute>} />
+        <Route path="/lost-found" element={<ProtectedRoute><LostFoundPage /></ProtectedRoute>} />
         <Route
           path="/assistant"
           element={
@@ -156,7 +180,7 @@ export default function App() {
             </ProtectedRoute>
           }
         />
-        <Route path="/campus-map" element={<CampusMapPage />} />
+        <Route path="/campus-map" element={<ProtectedRoute><CampusMapPage /></ProtectedRoute>} />
         <Route
           path="/support"
           element={
@@ -165,14 +189,9 @@ export default function App() {
             </ProtectedRoute>
           }
         />
-        <Route
-          path="/dining"
-          element={
-            <ProtectedRoute>
-              <DiningPage />
-            </ProtectedRoute>
-          }
-        />
+        <Route path="/food-hub/admin" element={<ProtectedRoute roles={['admin']}><FoodAdminPage /></ProtectedRoute>} />
+        <Route path="/food-hub/*" element={<ProtectedRoute><FoodHubPage /></ProtectedRoute>} />
+        <Route path="/dining" element={<Navigate to="/food-hub" replace />} />
         <Route
           path="/certificates"
           element={
@@ -182,9 +201,10 @@ export default function App() {
           }
         />
           <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
-      </motion.div>
+            </Routes>
+          </Suspense>
+        </motion.div>
+      </AnimatePresence>
     </MotionConfig>
   );
 }

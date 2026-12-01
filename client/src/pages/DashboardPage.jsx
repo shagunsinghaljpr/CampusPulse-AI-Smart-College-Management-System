@@ -16,6 +16,7 @@ import {
   Compass,
   FileCheck2,
   GraduationCap,
+  Gamepad2,
   HeartHandshake,
   LogOut,
   MapPin,
@@ -262,6 +263,16 @@ export default function DashboardPage() {
           >
             <ClipboardCheck size={18} />
             <span>Attendance</span>
+          </NavLink>
+
+          <NavLink
+            to="/games"
+            aria-label="Campus Games"
+            title="Campus Games"
+            onClick={() => setMobileNavOpen(false)}
+          >
+            <Gamepad2 size={18} />
+            <span>Campus Games</span>
           </NavLink>
 
           <NavLink

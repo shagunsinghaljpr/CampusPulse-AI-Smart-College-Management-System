@@ -1,0 +1,172 @@
+const categories = [
+  'Indian Food',
+  'North Indian',
+  'South Indian',
+  'Chinese',
+  'Italian',
+  'Mexican',
+  'Continental',
+  'Street Food',
+  'Fast Food',
+  'Pizza',
+  'Burger',
+  'Sandwiches',
+  'Momos',
+  'Pasta',
+  'Noodles',
+  'Biryani',
+  'Thali',
+  'Rajasthani Food',
+  'Punjabi Food',
+  'Gujarati Food',
+  'Bengali Food',
+  'Maharashtrian Food',
+  'Snacks',
+  'Breakfast',
+  'Lunch',
+  'Dinner',
+  'Desserts',
+  'Cakes',
+  'Ice Cream',
+  'Bakery',
+  'Beverages',
+  'Tea and Coffee',
+  'Healthy Food',
+  'Salads',
+  'Protein-Rich Food',
+  'Vegan Food',
+  'Vegetarian Food',
+  'Egg-Based Food',
+  'Non-Vegetarian Food'
+];
+
+export const foodCategories = categories.map((name) => ({
+  id: `food-category-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+  name,
+  active: true
+}));
+
+export const foodRestaurants = [
+  {
+    id: 'restaurant-campus-kitchen',
+    name: 'Campus Kitchen (Sample)',
+    cuisine: 'Indian · North Indian · Snacks',
+    description: 'Sample campus menu for development; vendor availability is not connected.',
+    image: '/food/indian-meal.jpg',
+    rating: 4.5,
+    deliveryMinutes: 20,
+    minimumOrderPaise: 10000,
+    deliveryFeePaise: 2000,
+    freeDeliveryAbovePaise: 50000,
+    isOpen: true,
+    isAvailable: true,
+    sampleData: true
+  },
+  {
+    id: 'restaurant-spice-route',
+    name: 'Spice Route (Sample)',
+    cuisine: 'Rajasthani · Punjabi · Biryani',
+    description: 'Sample regional menu; confirm real vendor details before production.',
+    image: '/food/indian-meal.jpg',
+    rating: 4.4,
+    deliveryMinutes: 28,
+    minimumOrderPaise: 15000,
+    deliveryFeePaise: 2500,
+    freeDeliveryAbovePaise: 60000,
+    isOpen: true,
+    isAvailable: true,
+    sampleData: true
+  },
+  {
+    id: 'restaurant-green-bowl',
+    name: 'Green Bowl (Sample)',
+    cuisine: 'Healthy · Salads · Beverages',
+    description: 'Sample fresh-food menu; vendor availability is not connected.',
+    image: '/food/salad.jpg',
+    rating: 4.7,
+    deliveryMinutes: 15,
+    minimumOrderPaise: 12000,
+    deliveryFeePaise: 1500,
+    freeDeliveryAbovePaise: 50000,
+    isOpen: true,
+    isAvailable: true,
+    sampleData: true
+  }
+];
+
+const dishes = [
+  ['Veg Sandwich', 90, 'Sandwiches', 'sandwich.jpg', 'Veg', 'Campus Kitchen', 10, ['bread', 'vegetables', 'mint chutney']],
+  ['Paneer Sandwich', 130, 'Sandwiches', 'sandwich.jpg', 'Veg', 'Campus Kitchen', 12, ['bread', 'paneer', 'capsicum']],
+  ['Veg Burger', 99, 'Burger', 'burger.jpg', 'Veg', 'Campus Kitchen', 12, ['bun', 'vegetable patty', 'lettuce']],
+  ['Cheese Burger', 149, 'Burger', 'burger.jpg', 'Veg', 'Campus Kitchen', 15, ['bun', 'vegetable patty', 'cheese']],
+  ['Margherita Pizza', 179, 'Pizza', 'pizza.jpg', 'Veg', 'Campus Kitchen', 18, ['pizza dough', 'tomato', 'mozzarella', 'basil']],
+  ['Farmhouse Pizza', 279, 'Pizza', 'pizza.jpg', 'Veg', 'Campus Kitchen', 22, ['pizza dough', 'mozzarella', 'capsicum', 'onion', 'corn']],
+  ['Veg Momos', 90, 'Momos', 'momos.jpg', 'Veg', 'Campus Kitchen', 15, ['wheat flour', 'cabbage', 'carrot']],
+  ['Paneer Momos', 130, 'Momos', 'momos.jpg', 'Veg', 'Campus Kitchen', 16, ['wheat flour', 'paneer', 'capsicum']],
+  ['Hakka Noodles', 140, 'Noodles', 'noodles.jpg', 'Veg', 'Campus Kitchen', 18, ['noodles', 'cabbage', 'capsicum', 'soy sauce']],
+  ['Veg Manchurian', 160, 'Chinese', 'indian-meal.jpg', 'Veg', 'Campus Kitchen', 20, ['cauliflower', 'spring onion', 'ginger', 'soy sauce']],
+  ['White Sauce Pasta', 190, 'Pasta', 'pasta.jpg', 'Veg', 'Campus Kitchen', 20, ['pasta', 'milk', 'cheese', 'herbs']],
+  ['Red Sauce Pasta', 180, 'Pasta', 'pasta.jpg', 'Veg', 'Campus Kitchen', 18, ['pasta', 'tomato', 'garlic', 'basil']],
+  ['Veg Biryani', 180, 'Biryani', 'indian-meal.jpg', 'Veg', 'Spice Route', 24, ['basmati rice', 'vegetables', 'whole spices']],
+  ['Paneer Biryani', 220, 'Biryani', 'indian-meal.jpg', 'Veg', 'Spice Route', 26, ['basmati rice', 'paneer', 'whole spices']],
+  ['Dal Tadka', 150, 'North Indian', 'indian-meal.jpg', 'Veg', 'Spice Route', 20, ['yellow lentils', 'tomato', 'cumin', 'ghee']],
+  ['Paneer Butter Masala', 210, 'Punjabi Food', 'indian-meal.jpg', 'Veg', 'Spice Route', 22, ['paneer', 'tomato', 'cream', 'spices']],
+  ['Veg Thali', 160, 'Thali', 'indian-meal.jpg', 'Veg', 'Spice Route', 25, ['dal', 'seasonal vegetables', 'rice', 'roti']],
+  ['Rajasthani Thali', 220, 'Rajasthani Food', 'indian-meal.jpg', 'Veg', 'Spice Route', 28, ['dal baati', 'gatte', 'rice', 'churma']],
+  ['Masala Dosa', 100, 'South Indian', 'sandwich.jpg', 'Veg', 'Campus Kitchen', 16, ['rice batter', 'potato', 'sambar']],
+  ['Idli Sambhar', 70, 'South Indian', 'indian-meal.jpg', 'Veg', 'Campus Kitchen', 12, ['rice', 'urad dal', 'sambar']],
+  ['Poha', 50, 'Breakfast', 'indian-meal.jpg', 'Vegan', 'Campus Kitchen', 8, ['flattened rice', 'onion', 'peanuts', 'lemon']],
+  ['Samosa', 25, 'Street Food', 'indian-meal.jpg', 'Vegan', 'Campus Kitchen', 8, ['potato', 'peas', 'wheat flour', 'spices']],
+  ['Paneer Tikka', 180, 'Punjabi Food', 'indian-meal.jpg', 'Veg', 'Spice Route', 20, ['paneer', 'yogurt', 'bell pepper', 'spices']],
+  ['Parmesan Fries', 90, 'Fast Food', 'parmesan-fries.jpg', 'Veg', 'Campus Kitchen', 10, ['potato', 'parmesan', 'salt', 'oil']],
+  ['Chocolate Brownie', 100, 'Desserts', 'cake.jpg', 'Veg', 'Campus Kitchen', 8, ['cocoa', 'flour', 'butter', 'sugar']],
+  ['Ice Cream', 80, 'Ice Cream', 'icecream.jpg', 'Veg', 'Campus Kitchen', 5, ['milk', 'cream', 'sugar']],
+  ['Cold Coffee', 100, 'Beverages', 'coffee.jpg', 'Veg', 'Green Bowl', 5, ['coffee', 'milk', 'sugar']],
+  ['Masala Chai', 25, 'Tea and Coffee', 'coffee.jpg', 'Veg', 'Campus Kitchen', 5, ['tea', 'milk', 'ginger', 'spices']],
+  ['Fresh Juice', 80, 'Beverages', 'juice.jpg', 'Vegan', 'Green Bowl', 7, ['seasonal fruit']],
+  ['Fruit Salad', 100, 'Salads', 'salad.jpg', 'Vegan', 'Green Bowl', 8, ['seasonal fruit', 'mint']],
+  ['Aloo Paratha', 80, 'North Indian', 'indian-meal.jpg', 'Veg', 'Spice Route', 16, ['wheat flour', 'potato', 'yogurt', 'spices']],
+  ['Chole Bhature', 140, 'Punjabi Food', 'indian-meal.jpg', 'Veg', 'Spice Route', 22, ['chickpeas', 'wheat flour', 'tomato', 'spices']],
+  ['Dhokla', 60, 'Gujarati Food', 'indian-meal.jpg', 'Veg', 'Campus Kitchen', 10, ['gram flour', 'yogurt', 'mustard seeds']],
+  ['Misal Pav', 120, 'Maharashtrian Food', 'indian-meal.jpg', 'Vegan', 'Spice Route', 18, ['sprouted beans', 'pav', 'onion', 'spices']],
+  ['Egg Masala Roll', 90, 'Egg-Based Food', 'sandwich.jpg', 'Egg', 'Campus Kitchen', 12, ['egg', 'flatbread', 'onion', 'sauce']],
+  ['Chicken Burger', 169, 'Non-Vegetarian Food', 'chicken-burger.jpg', 'Non-Veg', 'Campus Kitchen', 16, ['bun', 'chicken patty', 'lettuce', 'sauce']],
+  ['Chicken Biryani', 240, 'Non-Vegetarian Food', 'chicken-biryani.jpg', 'Non-Veg', 'Spice Route', 30, ['chicken', 'basmati rice', 'yogurt', 'spices']],
+  ['Grilled Chicken Salad', 210, 'Protein-Rich Food', 'chicken-salad.jpg', 'Non-Veg', 'Green Bowl', 16, ['chicken', 'egg', 'lettuce', 'tomato', 'cucumber']],
+  ['Vegan Power Bowl', 170, 'Vegan Food', 'salad.jpg', 'Vegan', 'Green Bowl', 12, ['quinoa', 'chickpeas', 'greens', 'avocado']]
+];
+
+const restaurantIdByName = {
+  'Campus Kitchen': 'restaurant-campus-kitchen',
+  'Spice Route': 'restaurant-spice-route',
+  'Green Bowl': 'restaurant-green-bowl'
+};
+
+export const foodItems = dishes.map(([name, rupees, category, image, diet, restaurant, prepMinutes, ingredients], index) => ({
+  id: `food-item-${String(index + 1).padStart(3, '0')}`,
+  restaurantId: restaurantIdByName[restaurant],
+  name,
+  category,
+  description: `${name}, prepared fresh to order with carefully selected ingredients.`,
+  ingredients,
+  pricePaise: rupees * 100,
+  image: `/food/${image}`,
+  diet,
+  rating: Number((4.1 + ((index * 7) % 9) / 10).toFixed(1)),
+  popularity: dishes.length - index,
+  prepMinutes,
+  isAvailable: true,
+  sampleData: true
+}));
+
+export const foodCoupons = [{
+  id: 'food-coupon-welcome10',
+  code: 'WELCOME10',
+  description: 'Sample development offer: 10% off up to ₹100.',
+  discountType: 'percent',
+  discountValue: 10,
+  maxDiscountPaise: 10000,
+  minimumOrderPaise: 20000,
+  active: true,
+  sampleData: true
+}];

@@ -1,6 +1,6 @@
 # CampusPulse AI
 
-CampusPulse AI is a MERN campus portal for students, faculty, and administrators. It includes authenticated role-specific dashboards, MongoDB-backed records, an optional Gemini campus assistant, timetable/class management, attendance, notices, events, complaints, and lost-and-found.
+CampusPulse AI is a MERN campus application for students, faculty, and administrators. It includes an installable workspace, authenticated role-specific dashboards, MongoDB-backed records, an optional Gemini campus assistant, timetable/class management, attendance, notices, events, complaints, lost-and-found, and a live newsroom.
 
 ## Run locally
 
@@ -8,7 +8,7 @@ Requirements: Node.js 20+ and npm. MongoDB is optional for the in-memory demo; c
 
 ```powershell
 npm install
-Copy-Item server\.env.example server\.env
+if (-not (Test-Path server\.env)) { Copy-Item server\.env.example server\.env }
 npm install --prefix server
 npm install --prefix client
 npm run dev
@@ -16,9 +16,18 @@ npm run dev
 
 The frontend runs at `http://localhost:4173` and the API at `http://localhost:5001`. Vite proxies `/api` requests to the local API, so the browser uses the same API path locally and in production.
 
+On Windows, double-click `Open CampusPulse.bat` to start whichever local services are not already running and open `http://127.0.0.1:4173`. Keep the API and web terminal windows open while using the app. A Desktop shortcut can point to this file for one-click access after restarts.
+
+## Technology stack
+
+- **Frontend:** React 18, React Router 7, Vite 6, Framer Motion, GSAP, Three.js with React Three Fiber/Drei, Recharts, and Lucide icons.
+- **Backend:** Node.js (ES modules), Express 4, Mongoose 8, MongoDB, Socket.IO, JWT authentication, bcrypt password hashing, Multer uploads, Nodemailer, and QRCode generation.
+- **Supporting tools and integrations:** npm, Docker Compose, Vite API proxy, optional Gemini AI, and optional Razorpay Checkout.
+- **Languages:** JavaScript (JSX) and CSS.
+
 ## Public deployment with Docker Compose
 
-The Compose setup is intended for a Docker host such as a VPS. It starts MongoDB 7 with persistent storage, the API, and the web app. The web server proxies `/api` to the private API container, and MongoDB/API ports are not exposed publicly.
+The Compose setup is intended for a Docker host such as a VPS. It starts MongoDB 7 with persistent storage, the API, and the web app. The web server proxies API, image-upload, and live-match traffic to the private API container, and MongoDB/API ports are not exposed publicly.
 
 ```powershell
 Copy-Item .env.example .env
@@ -39,13 +48,13 @@ docker compose up --build -d
 docker compose logs -f api
 ```
 
-Open `http://localhost:4173` for a local check, or point your domain and HTTPS reverse proxy at port `4173`. Configure TLS at the reverse proxy/hosting platform before sharing the site publicly. Do not expose MongoDB port `27017` or API port `5001` directly. MongoDB data is stored in the `campuspulse_mongo_data` Docker volume; back it up regularly and do not run `docker compose down -v` unless you intend to delete the database. `GEMINI_API_KEY` and SMTP credentials are optional and should be configured as server-side environment variables, never as `VITE_*` variables.
+Open `http://localhost:4173` for a local check, or point your domain and HTTPS reverse proxy at port `4173`. Configure TLS at the reverse proxy/hosting platform before sharing the site publicly. Do not expose MongoDB port `27017` or API port `5001` directly. MongoDB data is stored in the `campuspulse_mongo_data` Docker volume and uploaded item photos in `campuspulse_uploads`; back them up regularly and do not run `docker compose down -v` unless you intend to delete persistent data. `GEMINI_API_KEY` and SMTP credentials are optional and should be configured as server-side environment variables, never as `VITE_*` variables.
 
 ## Configure database and AI
 
 - For local development, set `MONGO_URI` in `server/.env` to a local MongoDB URI or leave it unset to use temporary demo data. Docker Compose builds the production `MONGO_URI` for its private MongoDB service. For production, MongoDB and a `JWT_SECRET` of at least 32 characters are required; production startup fails rather than silently using temporary data.
 - Production starts without demo users or demo campus records. It creates the initial administrator from the `INITIAL_ADMIN_*` environment variables when the database has no admin. If it detects built-in demo accounts from an older database, startup stops instead of exposing those accounts. Starter departments are provided; use the admin workspace to create courses, assign faculty, enroll students, and publish notices.
-- MongoDB uses one database (`campuspulse`) with collections rather than one database per table. The app creates these 16 collections on startup:
+- MongoDB uses one database (`campuspulse`) with collections rather than one database per table. The app creates these 25 collections on startup:
 
   | Collection | Purpose |
   | --- | --- |
@@ -56,6 +65,7 @@ Open `http://localhost:4173` for a local check, or point your domain and HTTPS r
   | `attendanceSessions` | Time-limited faculty check-in sessions |
   | `attendanceRecords` | Student attendance results |
   | `assignments` | Course assignments and deadlines |
+  | `assignmentSubmissions` | Student written responses and submission timestamps |
   | `announcements` | Role-targeted campus notices |
   | `events` | Campus event details and registrations |
   | `complaints` | Student service requests and status |
@@ -65,10 +75,19 @@ Open `http://localhost:4173` for a local check, or point your domain and HTTPS r
   | `placements` | Placement drives |
   | `lostFound` | Lost-and-found reports |
   | `resources` | Academic and support links |
+  | `foodCategories` | Food Hub category catalogue |
+  | `foodRestaurants` | Campus restaurant hours, delivery, and availability |
+  | `foodItems` | Menu, INR prices, dietary labels, and availability |
+  | `foodCarts` | Per-user persisted cart contents and coupon selection |
+  | `foodAddresses` | Per-user delivery addresses |
+  | `foodCoupons` | Administrator-managed discounts |
+  | `foodOrders` | Server-priced order snapshots and status history |
+  | `foodPayments` | Payment-provider IDs, amounts, and verified payment states |
 - Public student registrations begin with no course enrollments. An administrator assigns course access from the student directory.
 - Use a fresh production database. Do not point a public deployment at a database containing development/demo accounts or personal test data.
 - Set `GEMINI_API_KEY` to a Google AI Studio API key to enable Gemini answers. `GEMINI_MODEL` defaults to `gemini-2.5-flash`. The key stays on the server and is never sent to the browser. The assistant grounds answers in the signed-in user's permitted timetable, courses, attendance, notices, assignments, and public events. Without the key it uses the included campus knowledge/data lookup mode.
 - SMTP credentials are optional. Without them, notification attempts are logged as queued for local development.
+- Food Hub online payments use Razorpay Checkout. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` only in `server/.env` for development or the server environment for deployment. Start with Razorpay test credentials. The key secret never goes to the client. If the keys are absent, online checkout is disabled; cash on delivery is disabled unless `FOOD_COD_ENABLED=true`.
 
 Do not commit `.env` files or expose provider keys in `VITE_*` variables.
 
@@ -87,12 +106,49 @@ Public registration accepts student or faculty roles only; administrator access 
 ## Modules
 
 - Role-specific overview dashboards with 30-second refresh
+- Installable PWA workspace for phones, tablets, laptops, and desktops, with a dark navy-and-violet design system, touch-friendly navigation, safe-area spacing, and an autoplaying campus-video backdrop with visible playback/sound controls, attendance and coursework charts, and assignment tables
+- World and India headlines from The Hindu RSS feed, with publisher attribution, images, refresh, and original-story links
 - Student profile, enrolled courses, weekly timetable, class locations, and faculty
 - Attendance history, expiring faculty QR/code sessions, and duplicate/enrollment checks
 - College notices with role-based audiences and administrator/faculty publishing
 - Events and registration
-- Complaint tracking and lost-and-found listings
+- Complaint tracking and lost-and-found listings with validated local image uploads
+- Assignment response submission and revision with MongoDB persistence
+- Authenticated live multiplayer quiz rooms with shared questions, timers, and scores
+- Twenty campus and learning games
+- Campus Food Hub with 39 food categories, an INR-priced development sample menu, restaurant and availability controls, authenticated server-persisted carts and addresses, server-calculated order totals, order history/tracking, coupons, administrator management, and optional Razorpay/COD checkout
 - Campus FAQ assistant with Gemini integration and campus data grounding
 - Administrator workspace with live department enrollment charts, summary tables, an ER relationship diagram, student directory, course enrollment management, notices, and conflict-checked timetable scheduling
 
 The local demo uses an in-memory store if `MONGO_URI` is unset; its data resets when the server restarts. Configure MongoDB to retain changes across restarts. Production requires MongoDB.
+
+The app tries to autoplay the background video with sound. Browsers and mobile operating systems can block audible autoplay until the visitor interacts with the site; in that case, the video starts muted and the on-screen sound button enables audio. A local launcher cannot override browser autoplay permissions.
+
+The newsroom fetches The Hindu's World and India RSS feeds through the authenticated API, checks for new headlines every 10 minutes while the page is visible, and provides a manual refresh button. News updates require a server connection; stories open on The Hindu.
+
+## Campus Food Hub setup
+
+The sample restaurants and menu are seeded only in development mode and are clearly labelled as sample data; they are not connected to live campus vendors. Production starts with the category taxonomy but no restaurant/menu records. An administrator must add real vendor details, menu items, and prices before accepting production orders.
+
+The browser sends only item IDs and quantities. The API reloads item prices, availability, restaurant fees, coupon rules, tax, and totals before creating an order. Carts, addresses, order snapshots, and payment state use MongoDB when `MONGO_URI` is configured; without MongoDB, they are temporary development data. Order payments remain pending until the Razorpay signature and provider payment details are verified. No test payment is reported as successful without that verification.
+
+For local Razorpay testing:
+
+1. If `server/.env` does not already exist, copy `server/.env.example` to it; otherwise add the variables below to the existing file without replacing its other settings.
+2. Add Razorpay **test-mode** key ID and secret to `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
+3. Configure a Razorpay test webhook for `payment.captured` and `payment.failed`, pointing to `http://localhost:5001/api/food/payments/webhook`; set its secret in `RAZORPAY_WEBHOOK_SECRET`.
+4. Restart the backend. The Food Hub shows Razorpay only when both server keys are present.
+5. Keep `FOOD_COD_ENABLED=false` unless cash collection is supported operationally.
+
+The existing Docker Compose production path also passes these values from the root `.env` to the API container. Never put Razorpay secrets in client environment variables or commit `.env` files.
+
+## Tests and deployment notes
+
+Run the focused Food Hub pricing and signature tests with:
+
+```powershell
+npm test --prefix server
+npm run build
+```
+
+For the current production deployment configuration, use Docker Compose from the repository root as documented above. A Vercel frontend/Render API split is not the deployed or tested configuration: it requires MongoDB Atlas, a persistent upload volume for admin-uploaded food images, a Vercel SPA fallback, `VITE_API_URL` set to the HTTPS API `/api` URL, and the matching `CLIENT_URL` on the API. No public deployment has been performed.

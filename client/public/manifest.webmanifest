@@ -1,0 +1,19 @@
+{
+  "name": "CampusPulse AI — Smart College Management",
+  "short_name": "CampusPulse",
+  "description": "Your campus workspace for academics, attendance, events, and student services.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F3F7F7",
+  "theme_color": "#F8F5EF",
+  "icons": [
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

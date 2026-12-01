@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import Lottie from 'lottie-react';
 import {
-  ArrowLeft,
   Bot,
   Check,
   Copy,
@@ -15,10 +15,11 @@ import {
   Volume2
 } from 'lucide-react';
 import axios from 'axios';
-import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { fadeUp, easing } from '../animations';
 import AiOrb from '../components/AiOrb';
+import CampusAppFrame from '../components/CampusAppFrame';
+import assistantThinkingAnimation from '../assets/lottie/chatbot/ai-assistant.json';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 const suggestions = [
@@ -31,6 +32,7 @@ const suggestions = [
 
 export default function ChatbotPage() {
   const { token, user } = useAuth();
+  const prefersReducedMotion = useReducedMotion();
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -135,30 +137,8 @@ export default function ChatbotPage() {
   };
 
   return (
-    <div className="page-shell chat-page">
-      {/* Top Navigation */}
-      <header className="module-topbar container">
-        <Link to="/dashboard" className="brand-wrap">
-          <div className="brand-mark">CP</div>
-          <div className="brand-text">
-            <span className="brand-title">CampusPulse</span>
-            <span className="brand-tag">AI Platform</span>
-          </div>
-        </Link>
-        <nav className="module-nav" aria-label="Campus modules">
-          <Link to="/dashboard">Dashboard</Link>
-          <Link to="/notices">Notices</Link>
-          <Link to="/timetable">Timetable</Link>
-          <Link to="/attendance">Attendance</Link>
-          <Link to="/library">Library</Link>
-          {user?.role === 'admin' && <Link to="/admin">Administration</Link>}
-        </nav>
-        <Link to="/dashboard" className="link-btn secondary small">
-          <ArrowLeft size={14} /> Back to Dashboard
-        </Link>
-      </header>
-
-      <main className="container assistant-layout">
+    <CampusAppFrame currentPage="Campus AI">
+      <main className="chat-page assistant-layout">
         {/* Distinctive AI Orb Hero Header (Section 9) */}
         <section className="assistant-hero-banner glass-panel">
           <div className="assistant-orb-column">
@@ -298,6 +278,11 @@ export default function ChatbotPage() {
                   <Bot size={16} />
                 </div>
                 <div className="message-bubble typing-bubble">
+                  {!prefersReducedMotion && (
+                    <div className="typing-animation" aria-hidden="true">
+                      <Lottie animationData={assistantThinkingAnimation} loop />
+                    </div>
+                  )}
                   <span className="typing-dot dot-1" />
                   <span className="typing-dot dot-2" />
                   <span className="typing-dot dot-3" />
@@ -364,6 +349,6 @@ export default function ChatbotPage() {
           </div>
         </section>
       </main>
-    </div>
+    </CampusAppFrame>
   );
 }

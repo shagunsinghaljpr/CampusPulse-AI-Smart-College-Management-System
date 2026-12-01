@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, useMemo } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   Calendar,
   CalendarDays,
@@ -15,13 +15,13 @@ import {
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import Toast from '../components/Toast';
-import Navbar from '../components/Navbar';
+import CampusAppFrame from '../components/CampusAppFrame';
 import { fadeUp, staggerChildren } from '../animations';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
 export default function EventsPage() {
-  const { token, user } = useAuth();
+  const { token } = useAuth();
   const navigate = useNavigate();
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -98,9 +98,7 @@ export default function EventsPage() {
   };
 
   return (
-    <div className="page-shell">
-      <Navbar activePage="events" />
-
+    <CampusAppFrame currentPage="Events">
       <main className="container module-content">
         <header className="page-header">
           <div>
@@ -233,6 +231,6 @@ export default function EventsPage() {
       </main>
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />
-    </div>
+    </CampusAppFrame>
   );
 }
