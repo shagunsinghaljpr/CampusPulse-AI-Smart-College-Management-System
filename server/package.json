@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "test": "node --test src/config/env.test.js src/assignment-utils.test.js src/dashboard-utils.test.js src/food-utils.test.js src/routes/demo-payments.test.js src/routes/food-payments.test.js"
+    "test": "node --test src/config/env.test.js src/assignment-utils.test.js src/dashboard-utils.test.js src/food-utils.test.js src/routes/demo-payments.test.js src/routes/food-payments.test.js src/routes/complaints.test.js src/routes/campus-locations.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

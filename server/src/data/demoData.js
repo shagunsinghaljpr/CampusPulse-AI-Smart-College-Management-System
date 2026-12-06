@@ -42,6 +42,9 @@ export const users = [
     password: 'Faculty@123',
     role: 'faculty',
     department: 'Computer Science',
+    facultyStatus: 'approved',
+    facultyApprovedAt: new Date().toISOString(),
+    facultyApprovedBy: 'user-admin',
     studentId: null,
     phone: '+91 98765 43211',
     createdAt: new Date().toISOString()
@@ -166,13 +169,45 @@ export const complaints = [
     id: 'compl-1',
     reference: 'CMP-202610-101',
     studentId: 'user-student',
+    requesterId: 'user-student',
+    requesterRole: 'student',
+    requesterName: 'Shagun Singhal',
+    department: 'MCA (Full Stack) - School of Computer Applications',
     title: 'Broken projector in Room 303',
-    category: 'Infrastructure',
-    description: 'Projector in the lecture hall is flickering and not displaying clearly.',
-    location: 'Room 303',
+    category: 'Infrastructure and classroom complaints',
+    priority: 'High',
+    workflowDetails: { buildingBlock: 'Academic Block A', roomNumber: 'Room 303' },
+    description: 'Projector in the lecture hall is flickering and not displaying clearly during morning lectures.',
+    location: 'Academic Block A · Room 303',
     status: 'Under Review',
     createdAt: '2026-10-11T09:00:00.000Z',
-    history: []
+    updatedAt: '2026-10-11T11:30:00.000Z',
+    history: [
+      { status: 'Submitted', changedAt: '2026-10-11T09:00:00.000Z', note: 'Student service ticket submitted.' },
+      { status: 'Under Review', changedAt: '2026-10-11T11:30:00.000Z', note: 'Assigned to campus facilities maintenance.' }
+    ]
+  },
+  {
+    id: 'compl-2',
+    reference: 'CMP-202610-102',
+    studentId: null,
+    requesterId: 'user-faculty',
+    requesterRole: 'faculty',
+    requesterName: 'Prof. Rahul Verma',
+    department: 'Computer Science',
+    title: 'Smartboard calibration & HDMI adapter for CS-204',
+    category: 'Projector and equipment requests',
+    priority: 'Normal',
+    workflowDetails: { courseCode: 'MCA227B', equipmentType: 'HDMI Adapter & Smartboard Calibration' },
+    description: 'Need an HDMI-to-USB-C adapter and smartboard touch recalibration before the afternoon lab batch.',
+    location: 'Academic Block A · CS-204',
+    status: 'In Progress',
+    createdAt: '2026-10-12T08:15:00.000Z',
+    updatedAt: '2026-10-12T10:00:00.000Z',
+    history: [
+      { status: 'Submitted', changedAt: '2026-10-12T08:15:00.000Z', note: 'Faculty equipment request logged.' },
+      { status: 'In Progress', changedAt: '2026-10-12T10:00:00.000Z', note: 'AV technician dispatched to CS-204.' }
+    ]
   }
 ];
 
@@ -346,7 +381,7 @@ export const placements = [
     role: 'Associate Cloud Engineer',
     type: 'Full-time',
     location: 'Bengaluru',
-    applyBy: '2026-10-28T18:00:00.000Z',
+    applyBy: '2026-12-31T18:00:00.000Z',
     description: 'Students with cloud fundamentals and problem-solving skills are encouraged to apply.'
   },
   {
@@ -355,8 +390,36 @@ export const placements = [
     role: 'Software Development Intern',
     type: 'Internship',
     location: 'Remote',
-    applyBy: '2026-10-31T18:00:00.000Z',
+    applyBy: '2027-01-15T18:00:00.000Z',
     description: 'Internship opportunity for final-year engineering students in software engineering.'
+  }
+];
+
+export const academicRecords = [
+  {
+    id: 'acad-1',
+    studentId: 'user-student',
+    semester: 'III',
+    session: 'July-Dec 2026-2027',
+    courseId: 'course-101',
+    internalMarks: 28,
+    externalMarks: 58,
+    maxMarks: 100,
+    grade: 'A+',
+    creditPoints: 9,
+    status: 'Published'
+  }
+];
+
+export const certificates = [
+  {
+    id: 'cert-1',
+    studentId: 'user-student',
+    title: 'Full Stack Development',
+    issuer: 'JECRC University',
+    credentialId: 'JU-FSD-2026-0042',
+    grade: 'Distinction',
+    issuedAt: '2026-08-15T00:00:00.000Z'
   }
 ];
 
@@ -388,5 +451,193 @@ export const faqKnowledge = [
   {
     keywords: ['lost', 'found', 'item', 'lost and found'],
     answer: 'Students can create loss or found-item reports with photos and locations. Campus staff verify items and update the status once a match is confirmed or the item is returned.'
+  }
+];
+
+export const campusLocations = [
+  {
+    id: 'loc-acad-a',
+    name: 'Academic Block A',
+    subtitle: 'Computer Science & Engineering Wing',
+    category: 'Academic',
+    description: 'Primary lecture halls, smart classrooms, and School of Computer Applications faculty offices.',
+    lat: 26.7758,
+    lng: 75.8766,
+    floors: 4,
+    openRooms: 12,
+    totalRooms: 16,
+    accessHours: '08:00 - 20:00',
+    status: 'Open · Classes in progress',
+    facilities: ['Computer Science', 'Data Analytics', 'Software Engineering Labs'],
+    color: '#70a5ff',
+    isActive: true,
+    routes: [
+      {
+        id: 'route-acad-lib',
+        toLocationId: 'loc-lib',
+        label: 'Walkway to Central University Library',
+        distanceMeters: 95,
+        durationMinutes: 2,
+        coordinates: [
+          [26.7758, 75.8766],
+          [26.7755, 75.8768],
+          [26.7752, 75.8772]
+        ]
+      },
+      {
+        id: 'route-acad-ai',
+        toLocationId: 'loc-ai-lab',
+        label: 'Walkway to Advanced AI & Robotics Lab',
+        distanceMeters: 110,
+        durationMinutes: 2,
+        coordinates: [
+          [26.7758, 75.8766],
+          [26.7761, 75.8770],
+          [26.7763, 75.8774]
+        ]
+      }
+    ]
+  },
+  {
+    id: 'loc-ai-lab',
+    name: 'Advanced AI & Robotics Lab',
+    subtitle: 'Innovation Wing · Level 2',
+    category: 'Research',
+    description: 'High-performance GPU workstations, IoT prototyping benches, and student robotics arena.',
+    lat: 26.7763,
+    lng: 75.8774,
+    floors: 3,
+    openRooms: 4,
+    totalRooms: 6,
+    accessHours: '08:30 - 21:00',
+    status: 'Open · Active GPU Cluster',
+    facilities: ['AI Research Group', 'Robotics & IoT', 'Cloud Computing Lab'],
+    color: '#8b5cf6',
+    isActive: true,
+    routes: [
+      {
+        id: 'route-ai-aud',
+        toLocationId: 'loc-aud',
+        label: 'Walkway to Main Campus Auditorium',
+        distanceMeters: 125,
+        durationMinutes: 2,
+        coordinates: [
+          [26.7763, 75.8774],
+          [26.7760, 75.8778],
+          [26.7756, 75.8781]
+        ]
+      }
+    ]
+  },
+  {
+    id: 'loc-lib',
+    name: 'Central University Library',
+    subtitle: 'Knowledge & Digital Archives',
+    category: 'Library',
+    description: 'Five-floor quiet reading rooms, digital journal terminals, and group discussion pods.',
+    lat: 26.7752,
+    lng: 75.8772,
+    floors: 5,
+    openRooms: 8,
+    totalRooms: 10,
+    accessHours: '08:00 - 22:00',
+    status: 'Open till 10:00 PM',
+    facilities: ['Silent Study Zones', 'Digital Archives', 'Discussion Pods'],
+    color: '#7bd49b',
+    isActive: true,
+    routes: [
+      {
+        id: 'route-lib-cafe',
+        toLocationId: 'loc-cafe',
+        label: 'Walkway to Campus Dining & Commons',
+        distanceMeters: 105,
+        durationMinutes: 2,
+        coordinates: [
+          [26.7752, 75.8772],
+          [26.7749, 75.8768],
+          [26.7747, 75.8764]
+        ]
+      }
+    ]
+  },
+  {
+    id: 'loc-aud',
+    name: 'Main Campus Auditorium',
+    subtitle: 'Events, Seminars & Convocation',
+    category: 'Events',
+    description: 'Main campus auditorium hosting symposiums, technical fests, and placement briefings.',
+    lat: 26.7756,
+    lng: 75.8781,
+    floors: 2,
+    openRooms: 2,
+    totalRooms: 3,
+    accessHours: '09:00 - 20:00',
+    status: 'Open · Event Setup Active',
+    facilities: ['Main Hall (800 Seats)', 'Placement Seminar Room', 'AV Control Booth'],
+    color: '#f1c676',
+    isActive: true,
+    routes: [
+      {
+        id: 'route-aud-lib',
+        toLocationId: 'loc-lib',
+        label: 'Walkway to Central University Library',
+        distanceMeters: 115,
+        durationMinutes: 2,
+        coordinates: [
+          [26.7756, 75.8781],
+          [26.7754, 75.8776],
+          [26.7752, 75.8772]
+        ]
+      }
+    ]
+  },
+  {
+    id: 'loc-cafe',
+    name: 'Campus Dining & Commons',
+    subtitle: 'Student Hub & Food Court',
+    category: 'Amenities',
+    description: 'Central dining plaza, espresso counter, and student collaboration lounge.',
+    lat: 26.7747,
+    lng: 75.8764,
+    floors: 2,
+    openRooms: 3,
+    totalRooms: 4,
+    accessHours: '07:30 - 21:30',
+    status: 'Serving · Food Hub Active',
+    facilities: ['Main Dining Court', 'Espresso & Juice Bar', 'Outdoor Seating Lawn'],
+    color: '#bd9cff',
+    isActive: true,
+    routes: [
+      {
+        id: 'route-cafe-acad',
+        toLocationId: 'loc-acad-a',
+        label: 'Walkway to Academic Block A',
+        distanceMeters: 130,
+        durationMinutes: 2,
+        coordinates: [
+          [26.7747, 75.8764],
+          [26.7752, 75.8765],
+          [26.7758, 75.8766]
+        ]
+      }
+    ]
+  },
+  {
+    id: 'loc-sports',
+    name: 'Sports & Wellness Arena',
+    subtitle: 'Gymnasium & Indoor Courts',
+    category: 'Athletics',
+    description: 'Indoor badminton courts, basketball court, and student fitness center.',
+    lat: 26.7743,
+    lng: 75.8778,
+    floors: 2,
+    openRooms: 5,
+    totalRooms: 6,
+    accessHours: '06:00 - 21:00',
+    status: 'Open · Student Access Active',
+    facilities: ['Indoor Badminton', 'Basketball Arena', 'Fitness Center'],
+    color: '#70a5ff',
+    isActive: true,
+    routes: []
   }
 ];

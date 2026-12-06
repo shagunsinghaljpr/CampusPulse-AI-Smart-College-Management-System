@@ -77,6 +77,15 @@ export default function AssignmentsPage() {
     deadline: '',
     maxMarks: '100'
   });
+  const [academicForm, setAcademicForm] = useState({
+    studentId: '',
+    courseId: '',
+    semester: 'III',
+    session: 'July-Dec 2026-2027',
+    internalMarks: '',
+    externalMarks: '',
+    maxMarks: '100'
+  });
   const [loading, setLoading] = useState(true);
   const [submissionsLoading, setSubmissionsLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -93,6 +102,7 @@ export default function AssignmentsPage() {
       setCourses(courseResponse.data.data);
       setAssignments(assignmentResponse.data.data);
       setForm((current) => ({ ...current, courseId: courseResponse.data.data[0]?.id || '' }));
+      setAcademicForm((current) => ({ ...current, courseId: courseResponse.data.data[0]?.id || '' }));
       setError('');
     }).catch((requestError) => {
       if (active) setError(requestError.response?.data?.message || 'Could not load faculty assignments.');
@@ -123,6 +133,31 @@ export default function AssignmentsPage() {
       setMessage('Assignment created for your course.');
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Could not create this assignment.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveAcademicRecord = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const { data } = await api.post(
+        '/academics/records',
+        { ...academicForm, status: 'Published' },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setMessage(`Published result for ${data.record.course?.code || 'course'}.`);
+      setAcademicForm((current) => ({
+        ...current,
+        studentId: '',
+        internalMarks: '',
+        externalMarks: ''
+      }));
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Could not publish the academic record.');
     } finally {
       setBusy(false);
     }
@@ -222,6 +257,65 @@ export default function AssignmentsPage() {
               />
               <button type="submit" className="primary-btn wide" disabled={busy}>
                 <BookOpenCheck size={16} /> {busy ? 'Creating…' : 'Create assignment'}
+              </button>
+            </form>
+          )}
+        </section>
+
+        <section className="panel-card faculty-assignment-form">
+          <div className="section-title-wrap">
+            <ClipboardCheck size={18} />
+            <h2>Publish course result</h2>
+          </div>
+          {loading ? (
+            <p className="app-empty">Loading assigned courses…</p>
+          ) : !courses.length ? (
+            <p className="app-empty">No courses are assigned to your account yet.</p>
+          ) : (
+            <form className="stack-form" onSubmit={saveAcademicRecord}>
+              <label htmlFor="result-course">Assigned course</label>
+              <select
+                id="result-course"
+                value={academicForm.courseId}
+                onChange={(event) => setAcademicForm((current) => ({ ...current, courseId: event.target.value }))}
+                required
+              >
+                {courses.map((course) => (
+                  <option key={course.id} value={course.id}>{course.code} — {course.name}</option>
+                ))}
+              </select>
+              <label htmlFor="result-student">Student ID</label>
+              <input
+                id="result-student"
+                value={academicForm.studentId}
+                onChange={(event) => setAcademicForm((current) => ({ ...current, studentId: event.target.value }))}
+                placeholder="e.g. 25MCAN0042"
+                required
+              />
+              <div className="double-grid">
+                <label>
+                  <span>Semester</span>
+                  <input value={academicForm.semester} onChange={(event) => setAcademicForm((current) => ({ ...current, semester: event.target.value }))} required />
+                </label>
+                <label>
+                  <span>Session</span>
+                  <input value={academicForm.session} onChange={(event) => setAcademicForm((current) => ({ ...current, session: event.target.value }))} required />
+                </label>
+              </div>
+              <div className="double-grid">
+                <label>
+                  <span>Internal marks</span>
+                  <input type="number" min="0" value={academicForm.internalMarks} onChange={(event) => setAcademicForm((current) => ({ ...current, internalMarks: event.target.value }))} required />
+                </label>
+                <label>
+                  <span>External marks</span>
+                  <input type="number" min="0" value={academicForm.externalMarks} onChange={(event) => setAcademicForm((current) => ({ ...current, externalMarks: event.target.value }))} required />
+                </label>
+              </div>
+              <label htmlFor="result-max-marks">Maximum marks</label>
+              <input id="result-max-marks" type="number" min="1" value={academicForm.maxMarks} onChange={(event) => setAcademicForm((current) => ({ ...current, maxMarks: event.target.value }))} required />
+              <button type="submit" className="primary-btn wide" disabled={busy}>
+                <ClipboardCheck size={16} /> {busy ? 'Publishing…' : 'Publish academic result'}
               </button>
             </form>
           )}

@@ -19,7 +19,13 @@ export const modelsByCollection = {
     role: { type: String, enum: ['student', 'faculty', 'admin'], required: true },
     department: { type: String, required: true },
     studentId: { type: String, default: null },
-    enrolledCourseIds: { type: [String], default: [] }
+    enrolledCourseIds: { type: [String], default: [] },
+    facultyEmployeeId: { type: String, default: null },
+    facultyStatus: { type: String, enum: ['pending', 'approved', 'rejected'], default: null },
+    facultyApprovedAt: { type: Date, default: null },
+    facultyApprovedBy: { type: String, default: null },
+    facultyRejectedAt: { type: Date, default: null },
+    facultyRejectedBy: { type: String, default: null }
   }),
   announcements: model('Announcement', 'announcements', {
     title: { type: String, required: true, trim: true },
@@ -37,7 +43,7 @@ export const modelsByCollection = {
   }),
   assignmentSubmissions: model('AssignmentSubmission', 'assignmentSubmissions', {
     assignmentId: { type: String, required: true, index: true },
-    studentId: { type: String, required: true, index: true },
+    studentId: { type: String, default: null, index: true },
     text: { type: String, required: true, maxlength: 10000 },
     submittedAt: { type: Date, required: true },
     status: { type: String, enum: ['Submitted', 'Reviewed'], default: 'Submitted' },
@@ -61,9 +67,36 @@ export const modelsByCollection = {
   }),
   complaints: model('Complaint', 'complaints', {
     reference: { type: String, required: true, unique: true },
-    studentId: { type: String, required: true, index: true },
+    studentId: { type: String, default: null, index: true },
+    requesterId: { type: String, required: true, index: true },
+    requesterRole: { type: String, enum: ['student', 'faculty'], required: true, index: true },
+    requesterName: { type: String, default: '' },
+    department: { type: String, default: '', index: true },
+    category: { type: String, required: true, index: true },
+    priority: { type: String, enum: ['Low', 'Normal', 'High', 'Urgent'], default: 'Normal' },
+    workflowDetails: { type: Schema.Types.Mixed, default: {} },
+    description: { type: String, required: true },
+    location: { type: String, required: true },
     title: { type: String, required: true },
-    status: { type: String, enum: ['Submitted', 'Under Review', 'In Progress', 'Resolved', 'Rejected'], required: true }
+    status: { type: String, enum: ['Submitted', 'Under Review', 'In Progress', 'Resolved', 'Rejected'], required: true },
+    history: { type: [Schema.Types.Mixed], default: [] }
+  }),
+  campusLocations: model('CampusLocation', 'campusLocations', {
+    name: { type: String, required: true, trim: true },
+    subtitle: { type: String, default: '', trim: true },
+    category: { type: String, required: true, trim: true, index: true },
+    description: { type: String, default: '' },
+    lat: { type: Number, default: null },
+    lng: { type: Number, default: null },
+    floors: { type: Number, min: 1, max: 50, default: null },
+    openRooms: { type: Number, min: 0, default: null },
+    totalRooms: { type: Number, min: 0, default: null },
+    accessHours: { type: String, default: '' },
+    status: { type: String, default: 'Configured' },
+    facilities: { type: [String], default: [] },
+    routes: { type: [Schema.Types.Mixed], default: [] },
+    color: { type: String, default: '#70a5ff' },
+    isActive: { type: Boolean, default: true }
   }),
   courses: model('Course', 'courses', {
     name: { type: String, required: true, trim: true },
@@ -88,6 +121,7 @@ export const modelsByCollection = {
     title: { type: String, required: true },
     message: { type: String, required: true },
     audience: { type: String, default: 'students' },
+    recipientUserId: { type: String, default: null, index: true },
     read: { type: Boolean, default: false }
   }),
   libraryItems: model('LibraryItem', 'libraryItems', {
@@ -120,11 +154,66 @@ export const modelsByCollection = {
     icon: String,
     link: String
   }),
+  academicRecords: model('AcademicRecord', 'academicRecords', {
+    studentId: { type: String, required: true, index: true },
+    semester: { type: String, required: true },
+    session: { type: String, required: true },
+    courseId: { type: String, required: true, index: true },
+    internalMarks: { type: Number, min: 0, default: 0 },
+    externalMarks: { type: Number, min: 0, default: 0 },
+    maxMarks: { type: Number, min: 1, default: 100 },
+    grade: { type: String, default: '' },
+    creditPoints: { type: Number, min: 0, max: 10, default: 0 },
+    status: { type: String, enum: ['Pending', 'Published', 'Withheld'], default: 'Pending' }
+  }, [[{ studentId: 1, semester: 1, courseId: 1 }, { unique: true }]]),
+  libraryReservations: model('LibraryReservation', 'libraryReservations', {
+    studentId: { type: String, required: true, index: true },
+    itemId: { type: String, required: true, index: true },
+    status: { type: String, enum: ['Reserved', 'Cancelled', 'Collected', 'Overdue'], default: 'Reserved' },
+    reservedAt: { type: Date, required: true },
+    expiresAt: { type: Date, required: true }
+  }, [[{ studentId: 1, itemId: 1, status: 1 }, { unique: false }]]),
+  placementApplications: model('PlacementApplication', 'placementApplications', {
+    studentId: { type: String, required: true, index: true },
+    driveId: { type: String, required: true, index: true },
+    status: { type: String, enum: ['Applied', 'Shortlisted', 'Rejected', 'Selected'], default: 'Applied' },
+    appliedAt: { type: Date, required: true }
+  }, [[{ studentId: 1, driveId: 1 }, { unique: true }]]),
+  certificates: model('Certificate', 'certificates', {
+    studentId: { type: String, required: true, index: true },
+    title: { type: String, required: true },
+    issuer: { type: String, default: 'JECRC University' },
+    credentialId: { type: String, required: true, unique: true },
+    grade: { type: String, default: '' },
+    issuedAt: { type: Date, required: true }
+  }),
+  attendanceCorrections: model('AttendanceCorrection', 'attendanceCorrections', {
+    studentId: { type: String, required: true, index: true },
+    sessionId: { type: String, required: true, index: true },
+    courseId: { type: String, required: true },
+    reason: { type: String, required: true, maxlength: 2000 },
+    status: { type: String, enum: ['Submitted', 'Approved', 'Rejected'], default: 'Submitted' },
+    reviewedBy: { type: String, default: null },
+    reviewNote: { type: String, default: '' }
+  }),
+  supportAppointments: model('SupportAppointment', 'supportAppointments', {
+    studentId: { type: String, required: true, index: true },
+    topic: { type: String, required: true },
+    preferredDate: { type: Date, required: true },
+    preferredTime: { type: String, required: true },
+    privacyConsent: { type: Boolean, enum: [true], required: true },
+    status: { type: String, enum: ['Requested', 'Confirmed', 'Cancelled'], default: 'Requested' }
+  }),
   lostFound: model('LostFound', 'lostFound', {
     type: { type: String, enum: ['lost', 'found'], required: true },
     title: { type: String, required: true },
     status: { type: String, enum: ['Open', 'Resolved', 'Returned'], default: 'Open' }
   }),
+  lostFoundClaims: model('LostFoundClaim', 'lostFoundClaims', {
+    itemId: { type: String, required: true, index: true },
+    claimantId: { type: String, required: true, index: true },
+    status: { type: String, enum: ['Submitted', 'Reviewing', 'Approved', 'Rejected'], default: 'Submitted' }
+  }, [[{ itemId: 1, claimantId: 1 }, { unique: true }]]),
   timetable: model('TimetableEntry', 'timetable', {
     day: { type: String, enum: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], required: true },
     slot: { type: String, required: true },

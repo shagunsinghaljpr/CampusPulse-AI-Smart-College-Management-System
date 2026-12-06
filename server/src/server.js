@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'node:crypto';
 import cors from 'cors';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -21,6 +22,8 @@ import { modelsByCollection } from './models/index.js';
 import { configureArena } from './realtime/arena.js';
 import { createFoodRouter } from './routes/food.js';
 import { createDemoPaymentRouter } from './routes/demo-payments.js';
+import { createComplaintsRouter } from './routes/complaints.js';
+import { createCampusLocationsRouter } from './routes/campus-locations.js';
 import { parseAssignmentInput, parseAssignmentReview } from './assignment-utils.js';
 import { calculateCourseAttendanceRate, isFacultyAssignedToCourse } from './dashboard-utils.js';
 import {
@@ -34,6 +37,7 @@ import {
   assignments,
   attendanceRecords,
   attendanceSessions,
+  campusLocations,
   complaints,
   courses,
   departments,
@@ -44,6 +48,8 @@ import {
   notifications,
   admissions,
   placements,
+  academicRecords,
+  certificates,
   resources,
   timetable,
   users as seedUsers
@@ -104,9 +110,16 @@ const appState = {
   events: isProduction ? [] : [...events],
   notifications: isProduction ? [] : [...notifications],
   libraryItems: isProduction ? [] : [...libraryItems],
+  libraryReservations: [],
+  placementApplications: [],
+  academicRecords: isProduction ? [] : [...academicRecords],
+  certificates: isProduction ? [] : [...certificates],
+  attendanceCorrections: [],
+  supportAppointments: [],
   admissions: isProduction ? [] : [...admissions],
   placements: isProduction ? [] : [...placements],
   lostFound: isProduction ? [] : [...lostFound],
+  lostFoundClaims: [],
   resources: isProduction ? [] : [...resources],
   timetable: isProduction ? [] : [...timetable],
   foodCategories: [...seedFoodCategories],
@@ -117,7 +130,8 @@ const appState = {
   foodCoupons: isProduction ? [] : [...seedFoodCoupons],
   foodOrders: [],
   foodPayments: [],
-  demoPayments: []
+  demoPayments: [],
+  campusLocations: isProduction ? [] : [...campusLocations]
 };
 
 function createToken(user) {
@@ -159,11 +173,24 @@ function generateComplaintReference() {
 }
 
 function generateAttendanceCode() {
-  return `CPS-${Math.floor(1000 + Math.random() * 9000)}`;
+  return `CPS-${crypto.randomInt(1000, 10000)}`;
 }
 
 function normalizeRole(role) {
   return String(role || '').toLowerCase();
+}
+
+function requireApprovedFaculty(req, res, next) {
+  if (req.user.role !== 'faculty') return next();
+  const faculty = findUserById(req.user.id);
+  if (!faculty || faculty.facultyStatus !== 'approved') {
+    return res.status(403).json({
+      message: faculty?.facultyStatus === 'rejected'
+        ? 'Your faculty registration was rejected. Contact the administrator.'
+        : 'Your faculty account is awaiting administrator approval.'
+    });
+  }
+  return next();
 }
 
 async function persistItem(collection, item) {
@@ -187,6 +214,58 @@ async function loadOrSeedMongoData() {
 
     const records = appState[collection];
     if (records.length) await model.insertMany(records);
+  }
+
+  const demoFaculty = appState.users.find((user) =>
+    user.role === 'faculty' && user.email === 'faculty@campuspulse.edu'
+  );
+  if (demoFaculty && !demoFaculty.facultyStatus) {
+    demoFaculty.facultyStatus = 'approved';
+    demoFaculty.facultyApprovedAt = demoFaculty.facultyApprovedAt || new Date().toISOString();
+    demoFaculty.facultyApprovedBy = demoFaculty.facultyApprovedBy || 'system-migration';
+    await persistItem('users', demoFaculty);
+  }
+
+  const placementDeadlineOverrides = {
+    'placement-1': '2026-12-31T18:00:00.000Z',
+    'placement-2': '2027-01-15T18:00:00.000Z'
+  };
+  for (const [id, applyBy] of Object.entries(placementDeadlineOverrides)) {
+    const drive = appState.placements.find((entry) => entry.id === id);
+    if (drive && drive.applyBy !== applyBy) {
+      drive.applyBy = applyBy;
+      await persistItem('placements', drive);
+    }
+  }
+
+  for (const complaint of appState.complaints) {
+    let changed = false;
+    if (!complaint.requesterId && complaint.studentId) {
+      complaint.requesterId = complaint.studentId;
+      changed = true;
+    }
+    if (!complaint.requesterRole) {
+      const owner = findUserById(complaint.requesterId || complaint.studentId);
+      complaint.requesterRole = owner?.role === 'faculty' ? 'faculty' : 'student';
+      changed = true;
+    }
+    if (!complaint.department) {
+      const owner = findUserById(complaint.requesterId || complaint.studentId);
+      if (owner?.department) {
+        complaint.department = owner.department;
+        changed = true;
+      }
+    }
+    if (!complaint.requesterName) {
+      const owner = findUserById(complaint.requesterId || complaint.studentId);
+      if (owner?.name) {
+        complaint.requesterName = owner.name;
+        changed = true;
+      }
+    }
+    if (changed) {
+      await persistItem('complaints', complaint);
+    }
   }
 }
 
@@ -240,7 +319,13 @@ function getAssignmentSubmission(assignmentId, studentId) {
 }
 
 function getStudentAttendance(studentId) {
-  const student = findUserById(studentId);
+  const student = findUserById(studentId) || appState.users.find((user) =>
+    user.role === 'student' &&
+    (
+      user.studentId?.toLowerCase() === String(studentId).trim().toLowerCase() ||
+      user.enrollmentNumber?.toLowerCase() === String(studentId).trim().toLowerCase()
+    )
+  );
   if (student?.attendanceSummary) {
     const present = Number(student.attendanceSummary.present) || 0;
     const total = Number(student.attendanceSummary.total) || 0;
@@ -287,7 +372,7 @@ function buildStudentDashboard(student) {
       attendance: attendance.percentage,
       assignmentsDue: upcomingAssignments.length,
       events: appState.events.length,
-      complaints: appState.complaints.filter((item) => item.studentId === student.id).length
+      complaints: appState.complaints.filter((item) => (item.requesterId || item.studentId) === student.id).length
     },
     timetable: todaysClasses.map((entry) => ({
       ...entry,
@@ -300,7 +385,7 @@ function buildStudentDashboard(student) {
     })),
     announcements: noticesForRole('students').slice(0, 4),
     events: appState.events.slice(0, 3),
-    complaints: appState.complaints.filter((item) => item.studentId === student.id),
+    complaints: appState.complaints.filter((item) => (item.requesterId || item.studentId) === student.id),
     lostFound: appState.lostFound.slice(0, 3),
     attendance
   };
@@ -555,6 +640,25 @@ app.use('/api/demo-payments', createDemoPaymentRouter({
   persistItem,
   findUserById
 }));
+app.use('/api/complaints', createComplaintsRouter({
+  requireAuth,
+  requireRole,
+  requireApprovedFaculty,
+  asyncHandler,
+  appState,
+  persistItem,
+  findUserById,
+  generateComplaintReference,
+  sendEmail
+}));
+app.use('/api/campus-locations', createCampusLocationsRouter({
+  requireAuth,
+  requireRole,
+  asyncHandler,
+  appState,
+  persistItem,
+  deletePersistedItem
+}));
 
 app.get('/api/health', (req, res) => {
   res.json({
@@ -617,7 +721,7 @@ app.get('/api/news', requireAuth, asyncHandler(async (req, res) => {
 }));
 
 app.post('/api/auth/register', asyncHandler(async (req, res) => {
-  const { name, email, password, role, department, studentId, phone } = req.body;
+  const { name, email, password, role, department, studentId, phone, facultyEmployeeId } = req.body;
 
   if (typeof name !== 'string' || !name.trim() || name.trim().length > 100 ||
       typeof email !== 'string' || !email.trim() || email.trim().length > 254 ||
@@ -645,6 +749,10 @@ app.post('/api/auth/register', asyncHandler(async (req, res) => {
   if (phone !== undefined && (typeof phone !== 'string' || phone.trim().length > 30)) {
     return res.status(400).json({ message: 'Phone must be a string of up to 30 characters.' });
   }
+  if (safeRole === 'faculty' &&
+      (typeof facultyEmployeeId !== 'string' || !facultyEmployeeId.trim() || facultyEmployeeId.trim().length > 50)) {
+    return res.status(400).json({ message: 'Faculty employee ID is required for verification.' });
+  }
   if (findUserByEmail(normalizedEmail)) {
     return res.status(409).json({ message: 'User already exists with this email.' });
   }
@@ -657,6 +765,10 @@ app.post('/api/auth/register', asyncHandler(async (req, res) => {
     department: department?.trim() || 'Computer Science',
     studentId: safeRole === 'student' ? studentId?.trim() || `ST-${Math.floor(1000 + Math.random() * 9000)}` : null,
     enrolledCourseIds: [],
+    facultyStatus: safeRole === 'faculty' ? 'pending' : null,
+    facultyApprovedAt: null,
+    facultyApprovedBy: null,
+    facultyEmployeeId: safeRole === 'faculty' ? facultyEmployeeId.trim() : null,
     phone: phone?.trim() || '+91 90000 00000',
     createdAt: new Date().toISOString(),
     passwordHash: bcrypt.hashSync(password, 10)
@@ -675,7 +787,9 @@ app.post('/api/auth/register', asyncHandler(async (req, res) => {
   const token = createToken(newUser);
 
   return res.status(201).json({
-    message: 'Registration successful.',
+    message: safeRole === 'faculty'
+      ? 'Registration submitted. Your faculty account requires administrator approval.'
+      : 'Registration successful.',
     token,
     user: sanitizeUser(newUser)
   });
@@ -698,6 +812,14 @@ app.post('/api/auth/login', (req, res) => {
     return res.status(401).json({ message: 'Invalid credentials.' });
   }
 
+  if (user.role === 'faculty' && user.facultyStatus !== 'approved') {
+    return res.status(403).json({
+      message: user.facultyStatus === 'rejected'
+        ? 'Your faculty registration was rejected. Contact the administrator.'
+        : 'Your faculty account is awaiting administrator approval.'
+    });
+  }
+
   const token = createToken(user);
   return res.json({ token, user: sanitizeUser(user) });
 });
@@ -717,12 +839,46 @@ app.get('/api/profile', requireAuth, (req, res) => {
   return res.json({ user: sanitizeUser(user) });
 });
 
+app.patch('/api/profile', requireAuth, asyncHandler(async (req, res) => {
+  const user = findUserById(req.user.id);
+  if (!user) return res.status(404).json({ message: 'User profile not found.' });
+  const allowedFields = ['name', 'phone', 'department', 'city', 'permanentAddress'];
+  for (const field of allowedFields) {
+    if (req.body[field] !== undefined) {
+      if (typeof req.body[field] !== 'string' || req.body[field].length > 300) {
+        return res.status(400).json({ message: `${field} must be a string of up to 300 characters.` });
+      }
+      user[field] = req.body[field].trim();
+    }
+  }
+  await persistItem('users', user);
+  return res.json({ message: 'Profile updated.', user: sanitizeUser(user) });
+}));
+
+app.patch('/api/profile/password', requireAuth, asyncHandler(async (req, res) => {
+  const user = findUserById(req.user.id);
+  if (!user) return res.status(404).json({ message: 'User not found.' });
+  const { currentPassword, newPassword } = req.body;
+  if (typeof currentPassword !== 'string' || typeof newPassword !== 'string') {
+    return res.status(400).json({ message: 'Current password and new password are required.' });
+  }
+  if (!bcrypt.compareSync(currentPassword, user.passwordHash)) {
+    return res.status(401).json({ message: 'Current password is incorrect.' });
+  }
+  if (newPassword.length < 8 || newPassword.length > 128) {
+    return res.status(400).json({ message: 'New password must be 8 to 128 characters.' });
+  }
+  user.passwordHash = bcrypt.hashSync(newPassword, 12);
+  await persistItem('users', user);
+  return res.json({ message: 'Password changed successfully.' });
+}));
+
 app.get('/api/dashboard/student', requireAuth, requireRole('student'), (req, res) => {
   const student = findUserById(req.user.id);
   return res.json({ data: buildStudentDashboard(student) });
 });
 
-app.get('/api/dashboard/faculty', requireAuth, requireRole('faculty'), (req, res) => {
+app.get('/api/dashboard/faculty', requireAuth, requireRole('faculty'), requireApprovedFaculty, (req, res) => {
   const faculty = findUserById(req.user.id);
   return res.json({ data: buildFacultyDashboard(faculty) });
 });
@@ -748,7 +904,7 @@ app.get('/api/announcements', (req, res) => {
   return res.json({ data: noticesForRole(audienceRole).filter((notice) => audienceRole || notice.audience === 'all') });
 });
 
-app.post('/api/announcements', requireAuth, requireRole('admin', 'faculty'), asyncHandler(async (req, res) => {
+app.post('/api/announcements', requireAuth, requireRole('admin', 'faculty'), requireApprovedFaculty, asyncHandler(async (req, res) => {
   const { title, content, audience = 'all' } = req.body;
   if (typeof title !== 'string' || !title.trim() || title.trim().length > 120 ||
       typeof content !== 'string' || !content.trim() || content.trim().length > 2000) {
@@ -820,6 +976,46 @@ app.get('/api/admin/students', requireAuth, requireRole('admin'), (req, res) => 
 app.get('/api/admin/users', requireAuth, requireRole('admin'), (req, res) => {
   return res.json({ data: appState.users.map(sanitizeUser) });
 });
+
+app.get('/api/admin/faculty/pending', requireAuth, requireRole('admin'), (req, res) => {
+  const pending = appState.users
+    .filter((user) => user.role === 'faculty' && user.facultyStatus === 'pending')
+    .map(sanitizeUser);
+  return res.json({ data: pending });
+});
+
+app.patch('/api/admin/faculty/:id/status', requireAuth, requireRole('admin'), asyncHandler(async (req, res) => {
+  const faculty = findUserById(req.params.id);
+  if (!faculty || faculty.role !== 'faculty') {
+    return res.status(404).json({ message: 'Faculty account not found.' });
+  }
+  const { status } = req.body;
+  if (!['approved', 'rejected'].includes(status)) {
+    return res.status(400).json({ message: 'Status must be approved or rejected.' });
+  }
+
+  faculty.facultyStatus = status;
+  if (status === 'approved') {
+    faculty.facultyApprovedAt = new Date().toISOString();
+    faculty.facultyApprovedBy = req.user.id;
+    faculty.facultyRejectedAt = null;
+    faculty.facultyRejectedBy = null;
+  } else {
+    faculty.facultyRejectedAt = new Date().toISOString();
+    faculty.facultyRejectedBy = req.user.id;
+    faculty.facultyApprovedAt = null;
+    faculty.facultyApprovedBy = null;
+  }
+  await persistItem('users', faculty);
+  await sendEmail({
+    to: faculty.email,
+    subject: `Faculty registration ${status}`,
+    text: status === 'approved'
+      ? 'Your faculty account has been approved. You can now access faculty campus tools.'
+      : 'Your faculty registration was rejected. Please contact the campus administrator.'
+  });
+  return res.json({ message: `Faculty account ${status}.`, user: sanitizeUser(faculty) });
+}));
 
 app.get('/api/departments', requireAuth, requireRole('admin'), (req, res) => {
   return res.json({ data: appState.departments });
@@ -893,7 +1089,7 @@ app.get('/api/timetable', requireAuth, (req, res) => {
   });
 });
 
-app.post('/api/timetable', requireAuth, requireRole('admin', 'faculty'), asyncHandler(async (req, res) => {
+app.post('/api/timetable', requireAuth, requireRole('admin', 'faculty'), requireApprovedFaculty, asyncHandler(async (req, res) => {
   const { day, slot, courseId, room, facultyId, departmentId } = req.body;
   if (!WEEK_DAYS.includes(day) || typeof slot !== 'string' ||
       typeof courseId !== 'string' || !courseId ||
@@ -941,6 +1137,36 @@ app.get('/api/attendance/mine', requireAuth, (req, res) => {
   return res.json({ data: { summary: getStudentAttendance(user.id), sessions } });
 });
 
+app.get('/api/attendance/courses', requireAuth, requireRole('faculty'), requireApprovedFaculty, (req, res) => {
+  const sessions = appState.attendanceSessions
+    .filter((session) => session.facultyId === req.user.id)
+    .map((session) => {
+      const course = getCourse(session.courseId);
+      const students = appState.users.filter((user) =>
+        user.role === 'student' && (user.enrolledCourseIds || []).includes(session.courseId)
+      );
+      const records = appState.attendanceRecords.filter((record) => record.sessionId === session.id);
+      const presentIds = new Set(records.filter((record) => record.status === 'present').map((record) => record.studentId));
+      return {
+        sessionId: session.id,
+        course,
+        room: session.room,
+        date: session.createdAt,
+        expiresAt: session.expiresAt,
+        code: session.code,
+        enrolledCount: students.length,
+        presentCount: presentIds.size,
+        students: students.map((student) => ({
+          id: student.id,
+          name: student.name,
+          studentId: student.studentId || null,
+          status: presentIds.has(student.id) ? 'present' : 'absent'
+        }))
+      };
+    });
+  return res.json({ data: sessions });
+});
+
 app.get('/api/events', (req, res) => {
   res.json({ data: appState.events });
 });
@@ -950,8 +1176,38 @@ app.get('/api/resources', requireAuth, (req, res) => {
 });
 
 app.get('/api/notifications', requireAuth, (req, res) => {
-  res.json({ data: appState.notifications });
+  const user = findUserById(req.user.id);
+  const roleAudience = user.role === 'student' ? 'students' : user.role;
+  const visible = appState.notifications.filter((notification) =>
+    (!notification.recipientUserId || notification.recipientUserId === user.id) &&
+    (
+      !notification.audience ||
+      notification.audience === 'all' ||
+      notification.audience === roleAudience ||
+      user.role === 'admin'
+    )
+  );
+  res.json({ data: visible });
 });
+
+app.patch('/api/notifications/:id/read', requireAuth, asyncHandler(async (req, res) => {
+  const notification = appState.notifications.find((item) => item.id === req.params.id);
+  if (!notification) return res.status(404).json({ message: 'Notification not found.' });
+  const user = findUserById(req.user.id);
+  const roleAudience = user.role === 'student' ? 'students' : user.role;
+  const allowed =
+    (!notification.recipientUserId || notification.recipientUserId === user.id) &&
+    (
+      !notification.audience ||
+      notification.audience === 'all' ||
+      notification.audience === roleAudience ||
+      user.role === 'admin'
+    );
+  if (!allowed) return res.status(403).json({ message: 'You cannot access this notification.' });
+  notification.read = true;
+  await persistItem('notifications', notification);
+  return res.json({ message: 'Notification marked as read.', notification });
+}));
 
 app.get('/api/library', requireAuth, (req, res) => {
   res.json({ data: appState.libraryItems });
@@ -963,6 +1219,72 @@ app.get('/api/admissions', requireAuth, (req, res) => {
 
 app.get('/api/placements', requireAuth, (req, res) => {
   res.json({ data: appState.placements });
+});
+
+app.post('/api/library/reserve', requireAuth, requireRole('student'), asyncHandler(async (req, res) => {
+  const { itemId } = req.body;
+  const item = appState.libraryItems.find((entry) => entry.id === itemId);
+  if (!item) return res.status(404).json({ message: 'Library item not found.' });
+  if (item.availability !== 'Available') {
+    return res.status(409).json({ message: 'This item is not currently available.' });
+  }
+  const existing = appState.libraryReservations.find((entry) =>
+    entry.studentId === req.user.id && entry.itemId === itemId && entry.status === 'Reserved'
+  );
+  if (existing) return res.status(409).json({ message: 'You already reserved this item.' });
+  const reservation = {
+    id: uuidv4(),
+    studentId: req.user.id,
+    itemId,
+    status: 'Reserved',
+    reservedAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString()
+  };
+  appState.libraryReservations.push(reservation);
+  await persistItem('libraryReservations', reservation);
+  return res.status(201).json({ message: 'Library copy reserved.', reservation });
+}));
+
+app.get('/api/library/reservations', requireAuth, requireRole('student'), (req, res) => {
+  const reservations = appState.libraryReservations
+    .filter((entry) => entry.studentId === req.user.id)
+    .map((entry) => ({
+      ...entry,
+      item: appState.libraryItems.find((item) => item.id === entry.itemId) || null
+    }));
+  return res.json({ data: reservations });
+});
+
+app.post('/api/placements/:id/apply', requireAuth, requireRole('student'), asyncHandler(async (req, res) => {
+  const drive = appState.placements.find((entry) => entry.id === req.params.id);
+  if (!drive) return res.status(404).json({ message: 'Placement opportunity not found.' });
+  if (drive.applyBy && new Date(drive.applyBy).getTime() < Date.now()) {
+    return res.status(409).json({ message: 'The application deadline has passed.' });
+  }
+  const existing = appState.placementApplications.find((entry) =>
+    entry.studentId === req.user.id && entry.driveId === drive.id
+  );
+  if (existing) return res.status(409).json({ message: 'You have already applied for this opportunity.' });
+  const application = {
+    id: uuidv4(),
+    studentId: req.user.id,
+    driveId: drive.id,
+    status: 'Applied',
+    appliedAt: new Date().toISOString()
+  };
+  appState.placementApplications.push(application);
+  await persistItem('placementApplications', application);
+  return res.status(201).json({ message: 'Placement application submitted.', application });
+}));
+
+app.get('/api/placements/applications/mine', requireAuth, requireRole('student'), (req, res) => {
+  const applications = appState.placementApplications
+    .filter((entry) => entry.studentId === req.user.id)
+    .map((entry) => ({
+      ...entry,
+      drive: appState.placements.find((drive) => drive.id === entry.driveId) || null
+    }));
+  return res.json({ data: applications });
 });
 
 app.post('/api/events/:id/register', requireAuth, asyncHandler(async (req, res) => {
@@ -1002,7 +1324,7 @@ app.get('/api/assignments', requireAuth, (req, res) => {
   res.json({ data });
 });
 
-app.post('/api/assignments', requireAuth, requireRole('faculty'), asyncHandler(async (req, res) => {
+app.post('/api/assignments', requireAuth, requireRole('faculty'), requireApprovedFaculty, asyncHandler(async (req, res) => {
   const parsed = parseAssignmentInput(req.body);
   if (parsed.error) return res.status(400).json({ message: parsed.error });
 
@@ -1022,7 +1344,7 @@ app.post('/api/assignments', requireAuth, requireRole('faculty'), asyncHandler(a
   return res.status(201).json({ message: 'Assignment created.', assignment: { ...assignment, course } });
 }));
 
-app.get('/api/assignments/:id/submissions', requireAuth, requireRole('faculty'), (req, res) => {
+app.get('/api/assignments/:id/submissions', requireAuth, requireRole('faculty'), requireApprovedFaculty, (req, res) => {
   const assignment = appState.assignments.find((item) =>
     item.id === req.params.id && item.facultyId === req.user.id
   );
@@ -1044,7 +1366,7 @@ app.get('/api/assignments/:id/submissions', requireAuth, requireRole('faculty'),
   return res.json({ data: submissions });
 });
 
-app.patch('/api/assignments/:id/submissions/:submissionId/review', requireAuth, requireRole('faculty'), asyncHandler(async (req, res) => {
+app.patch('/api/assignments/:id/submissions/:submissionId/review', requireAuth, requireRole('faculty'), requireApprovedFaculty, asyncHandler(async (req, res) => {
   const assignment = appState.assignments.find((item) =>
     item.id === req.params.id && item.facultyId === req.user.id
   );
@@ -1109,76 +1431,6 @@ app.post('/api/assignments/:id/submit', requireAuth, requireRole('student'), asy
   return res.json({ message: 'Assignment submission saved.', data: submission });
 }));
 
-app.get('/api/complaints', requireAuth, (req, res) => {
-  const user = findUserById(req.user.id);
-  if (user.role === 'admin' || user.role === 'faculty') {
-    return res.json({ data: appState.complaints });
-  }
-  return res.json({ data: appState.complaints.filter((item) => item.studentId === user.id) });
-});
-
-app.post('/api/complaints', requireAuth, requireRole('student'), asyncHandler(async (req, res) => {
-  const { title, category, description, location } = req.body;
-
-  if (!title || !category || !description || !location) {
-    return res.status(400).json({ message: 'Title, category, description, and location are required.' });
-  }
-
-  const complaint = {
-    id: uuidv4(),
-    reference: generateComplaintReference(),
-    studentId: req.user.id,
-    title,
-    category,
-    description,
-    location,
-    status: 'Submitted',
-    createdAt: new Date().toISOString(),
-    history: [{ status: 'Submitted', changedAt: new Date().toISOString(), note: 'Complaint received.' }]
-  };
-
-  appState.complaints.unshift(complaint);
-  await persistItem('complaints', complaint);
-
-  await sendEmail({
-    to: findUserById(req.user.id)?.email,
-    subject: `Complaint ${complaint.reference} submitted`,
-    text: `Your complaint has been submitted successfully. Reference: ${complaint.reference}`
-  });
-
-  return res.status(201).json({ message: 'Complaint submitted successfully.', complaint });
-}));
-
-app.patch('/api/complaints/:id/status', requireAuth, requireRole('admin', 'faculty'), asyncHandler(async (req, res) => {
-  const complaint = appState.complaints.find((item) => item.id === req.params.id);
-  if (!complaint) {
-    return res.status(404).json({ message: 'Complaint not found.' });
-  }
-
-  const { status, note } = req.body;
-  const validStatuses = ['Submitted', 'Under Review', 'In Progress', 'Resolved', 'Rejected'];
-
-  if (!validStatuses.includes(status)) {
-    return res.status(400).json({ message: 'Invalid complaint status.' });
-  }
-
-  complaint.status = status;
-  complaint.history = [
-    ...(complaint.history || []),
-    { status, changedAt: new Date().toISOString(), note: note || 'Status updated by staff.' }
-  ];
-  await persistItem('complaints', complaint);
-
-  const student = findUserById(complaint.studentId);
-  await sendEmail({
-    to: student?.email,
-    subject: `Complaint ${complaint.reference} status updated to ${status}`,
-    text: `Your complaint status is now: ${status}. ${note ? `Note: ${note}` : ''}`
-  });
-
-  return res.json({ message: 'Complaint status updated.', complaint });
-}));
-
 app.get('/api/lost-found', (req, res) => {
   res.json({ data: appState.lostFound });
 });
@@ -1237,7 +1489,118 @@ app.post('/api/lost-found', requireAuth, imageUpload.single('image'), asyncHandl
   return res.status(201).json({ message: 'Lost and found item recorded.', item });
 }));
 
-app.post('/api/attendance/sessions', requireAuth, requireRole('faculty'), asyncHandler(async (req, res) => {
+app.post('/api/lost-found/:id/claim', requireAuth, requireRole('student', 'faculty'), asyncHandler(async (req, res) => {
+  const item = appState.lostFound.find((entry) => entry.id === req.params.id);
+  if (!item || item.status !== 'Open') {
+    return res.status(404).json({ message: 'This item is not available for a new ownership claim.' });
+  }
+  const existing = appState.lostFoundClaims.find((entry) =>
+    entry.itemId === item.id && entry.claimantId === req.user.id
+  );
+  if (existing) return res.status(409).json({ message: 'You already submitted a claim for this item.' });
+  const claim = {
+    id: uuidv4(),
+    itemId: item.id,
+    claimantId: req.user.id,
+    status: 'Submitted',
+    createdAt: new Date().toISOString()
+  };
+  appState.lostFoundClaims.push(claim);
+  await persistItem('lostFoundClaims', claim);
+  return res.status(201).json({ message: 'Ownership claim submitted for Campus Security review.', claim });
+}));
+
+app.post('/api/attendance/corrections', requireAuth, requireRole('student'), asyncHandler(async (req, res) => {
+  const { sessionId, reason } = req.body;
+  const session = appState.attendanceSessions.find((entry) => entry.id === sessionId);
+  if (!session) return res.status(404).json({ message: 'Attendance session not found.' });
+  const user = findUserById(req.user.id);
+  if (!(user.enrolledCourseIds || []).includes(session.courseId)) {
+    return res.status(403).json({ message: 'You are not enrolled in this course.' });
+  }
+  if (typeof reason !== 'string' || reason.trim().length < 10 || reason.trim().length > 2000) {
+    return res.status(400).json({ message: 'Provide a correction reason of 10 to 2000 characters.' });
+  }
+  const existing = appState.attendanceCorrections.find((entry) =>
+    entry.studentId === user.id && entry.sessionId === sessionId && entry.status === 'Submitted'
+  );
+  if (existing) return res.status(409).json({ message: 'A pending correction request already exists for this session.' });
+  const correction = {
+    id: uuidv4(),
+    studentId: user.id,
+    sessionId,
+    courseId: session.courseId,
+    reason: reason.trim(),
+    status: 'Submitted',
+    createdAt: new Date().toISOString()
+  };
+  appState.attendanceCorrections.push(correction);
+  await persistItem('attendanceCorrections', correction);
+  return res.status(201).json({ message: 'Attendance correction request submitted.', correction });
+}));
+
+app.get('/api/attendance/corrections/mine', requireAuth, requireRole('student'), (req, res) => {
+  const corrections = appState.attendanceCorrections
+    .filter((entry) => entry.studentId === req.user.id)
+    .map((entry) => ({ ...entry, course: getCourse(entry.courseId) }));
+  return res.json({ data: corrections });
+});
+
+app.get('/api/attendance/corrections', requireAuth, requireRole('faculty'), requireApprovedFaculty, (req, res) => {
+  const assignedCourseIds = new Set(
+    appState.courses.filter((course) => isFacultyAssignedToCourse(course, req.user.id)).map((course) => course.id)
+  );
+  const corrections = appState.attendanceCorrections
+    .filter((entry) => assignedCourseIds.has(entry.courseId))
+    .map((entry) => ({
+      ...entry,
+      course: getCourse(entry.courseId),
+      student: sanitizeUser(findUserById(entry.studentId))
+    }));
+  return res.json({ data: corrections });
+});
+
+app.patch('/api/attendance/corrections/:id/review', requireAuth, requireRole('faculty'), requireApprovedFaculty, asyncHandler(async (req, res) => {
+  const correction = appState.attendanceCorrections.find((entry) => entry.id === req.params.id);
+  if (!correction) return res.status(404).json({ message: 'Correction request not found.' });
+  const course = getCourse(correction.courseId);
+  if (!course || !isFacultyAssignedToCourse(course, req.user.id)) {
+    return res.status(403).json({ message: 'You cannot review this attendance correction.' });
+  }
+  const { status, reviewNote } = req.body;
+  if (!['Approved', 'Rejected'].includes(status)) {
+    return res.status(400).json({ message: 'Status must be Approved or Rejected.' });
+  }
+  correction.status = status;
+  correction.reviewedBy = req.user.id;
+  correction.reviewNote = typeof reviewNote === 'string' ? reviewNote.trim().slice(0, 2000) : '';
+  correction.reviewedAt = new Date().toISOString();
+
+  if (status === 'Approved') {
+    const existingRecord = appState.attendanceRecords.find((record) =>
+      record.studentId === correction.studentId && record.sessionId === correction.sessionId
+    );
+    if (!existingRecord) {
+      const record = {
+        id: uuidv4(),
+        studentId: correction.studentId,
+        sessionId: correction.sessionId,
+        status: 'present',
+        markedAt: correction.reviewedAt
+      };
+      appState.attendanceRecords.push(record);
+      await persistItem('attendanceRecords', record);
+    } else {
+      existingRecord.status = 'present';
+      existingRecord.markedAt = correction.reviewedAt;
+      await persistItem('attendanceRecords', existingRecord);
+    }
+  }
+  await persistItem('attendanceCorrections', correction);
+  return res.json({ message: `Attendance correction ${status.toLowerCase()}.`, correction });
+}));
+
+app.post('/api/attendance/sessions', requireAuth, requireRole('faculty'), requireApprovedFaculty, asyncHandler(async (req, res) => {
   const { courseId, room } = req.body;
   if (!courseId || !room) {
     return res.status(400).json({ message: 'Course and room are required.' });
@@ -1263,6 +1626,66 @@ app.post('/api/attendance/sessions', requireAuth, requireRole('faculty'), asyncH
   await persistItem('attendanceSessions', session);
 
   return res.status(201).json({ message: 'Attendance session created.', data: { ...session, qrCode: qrImage } });
+}));
+
+app.post('/api/support/appointments', requireAuth, requireRole('student'), asyncHandler(async (req, res) => {
+  const { topic, preferredDate, preferredTime, privacyConsent } = req.body;
+  if (typeof topic !== 'string' || topic.trim().length < 3 || topic.trim().length > 120) {
+    return res.status(400).json({ message: 'Provide a support topic of 3 to 120 characters.' });
+  }
+  const date = new Date(preferredDate);
+  if (!preferredDate || Number.isNaN(date.getTime()) || date.getTime() < Date.now()) {
+    return res.status(400).json({ message: 'Choose a future appointment date.' });
+  }
+  if (typeof preferredTime !== 'string' || !preferredTime.trim()) {
+    return res.status(400).json({ message: 'Choose an appointment time.' });
+  }
+  if (privacyConsent !== true) {
+    return res.status(400).json({ message: 'Privacy consent is required.' });
+  }
+  const appointment = {
+    id: uuidv4(),
+    studentId: req.user.id,
+    topic: topic.trim(),
+    preferredDate: date.toISOString(),
+    preferredTime: preferredTime.trim(),
+    privacyConsent: true,
+    status: 'Requested',
+    createdAt: new Date().toISOString()
+  };
+  appState.supportAppointments.push(appointment);
+  await persistItem('supportAppointments', appointment);
+  return res.status(201).json({ message: 'Confidential support appointment requested.', appointment });
+}));
+
+app.get('/api/support/appointments/mine', requireAuth, requireRole('student'), (req, res) => {
+  const appointments = appState.supportAppointments
+    .filter((entry) => entry.studentId === req.user.id)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  return res.json({ data: appointments });
+});
+
+app.post('/api/admin/advising-invitations', requireAuth, requireRole('admin'), asyncHandler(async (req, res) => {
+  const { studentId, note } = req.body;
+  const student = findUserById(studentId);
+  if (!student || student.role !== 'student') {
+    return res.status(404).json({ message: 'Student not found.' });
+  }
+  const notification = {
+    id: uuidv4(),
+    type: 'support',
+    title: 'Academic advising invitation',
+    message: typeof note === 'string' && note.trim()
+      ? note.trim()
+      : 'An academic advisor would like to schedule a supportive guidance appointment.',
+    audience: 'students',
+    recipientUserId: student.id,
+    read: false,
+    createdAt: new Date().toISOString()
+  };
+  appState.notifications.unshift(notification);
+  await persistItem('notifications', notification);
+  return res.status(201).json({ message: 'Advising invitation sent.', notification });
 }));
 
 app.post('/api/attendance/verify', requireAuth, requireRole('student'), asyncHandler(async (req, res) => {
@@ -1300,6 +1723,106 @@ app.post('/api/attendance/verify', requireAuth, requireRole('student'), asyncHan
   return res.json({ message: 'Attendance confirmed.', record });
 }));
 
+function gradeForPercentage(percentage) {
+  if (percentage >= 90) return { grade: 'O', creditPoints: 10 };
+  if (percentage >= 80) return { grade: 'A+', creditPoints: 9 };
+  if (percentage >= 70) return { grade: 'A', creditPoints: 8 };
+  if (percentage >= 60) return { grade: 'B+', creditPoints: 7 };
+  if (percentage >= 50) return { grade: 'B', creditPoints: 6 };
+  if (percentage >= 40) return { grade: 'C', creditPoints: 5 };
+  return { grade: 'F', creditPoints: 0 };
+}
+
+app.get('/api/academics/mine', requireAuth, requireRole('student'), (req, res) => {
+  const records = appState.academicRecords
+    .filter((record) => record.studentId === req.user.id)
+    .map((record) => ({ ...record, course: getCourse(record.courseId) }));
+  const published = records.filter((record) => record.status === 'Published');
+  const earnedCredits = published.reduce((sum, record) =>
+    sum + (getCourse(record.courseId)?.credits || 0), 0);
+  const weightedPoints = published.reduce((sum, record) =>
+    sum + ((record.creditPoints || 0) * (getCourse(record.courseId)?.credits || 0)), 0);
+  const sgpa = earnedCredits ? Number((weightedPoints / earnedCredits).toFixed(2)) : 0;
+  return res.json({
+    data: {
+      records,
+      sgpa,
+      cgpa: sgpa,
+      publishedCount: published.length
+    }
+  });
+});
+
+app.post('/api/academics/records', requireAuth, requireRole('faculty'), requireApprovedFaculty, asyncHandler(async (req, res) => {
+  const { studentId, courseId, semester, session, internalMarks, externalMarks, maxMarks = 100, status = 'Published' } = req.body;
+  const course = getCourse(courseId);
+  if (!course || !isFacultyAssignedToCourse(course, req.user.id)) {
+    return res.status(403).json({ message: 'You may only publish results for your assigned courses.' });
+  }
+  const student = findUserById(studentId) || appState.users.find((user) =>
+    user.role === 'student' &&
+    (
+      user.studentId?.toLowerCase() === String(studentId).trim().toLowerCase() ||
+      user.enrollmentNumber?.toLowerCase() === String(studentId).trim().toLowerCase()
+    )
+  );
+  if (!student || student.role !== 'student' || !(student.enrolledCourseIds || []).includes(courseId)) {
+    return res.status(400).json({ message: 'Select an enrolled student for this course.' });
+  }
+  if (typeof semester !== 'string' || !semester.trim() || typeof session !== 'string' || !session.trim()) {
+    return res.status(400).json({ message: 'Semester and academic session are required.' });
+  }
+  const parsedInternal = Number(internalMarks);
+  const parsedExternal = Number(externalMarks);
+  const parsedMax = Number(maxMarks);
+  if (!Number.isFinite(parsedInternal) || !Number.isFinite(parsedExternal) ||
+      !Number.isFinite(parsedMax) || parsedMax < 1 ||
+      parsedInternal < 0 || parsedExternal < 0 ||
+      parsedInternal + parsedExternal > parsedMax ||
+      !['Pending', 'Published', 'Withheld'].includes(status)) {
+    return res.status(400).json({ message: 'Enter valid marks and result status.' });
+  }
+  const percentage = ((parsedInternal + parsedExternal) / parsedMax) * 100;
+  const resultGrade = gradeForPercentage(percentage);
+  let record = appState.academicRecords.find((entry) =>
+    entry.studentId === studentId && entry.courseId === courseId && entry.semester === semester.trim()
+  );
+  if (record) {
+    Object.assign(record, {
+      session: session.trim(),
+      internalMarks: parsedInternal,
+      externalMarks: parsedExternal,
+      maxMarks: parsedMax,
+      ...resultGrade,
+      status
+    });
+  } else {
+    record = {
+      id: uuidv4(),
+      studentId,
+      courseId,
+      semester: semester.trim(),
+      session: session.trim(),
+      internalMarks: parsedInternal,
+      externalMarks: parsedExternal,
+      maxMarks: parsedMax,
+      ...resultGrade,
+      status,
+      createdAt: new Date().toISOString()
+    };
+    appState.academicRecords.push(record);
+  }
+  await persistItem('academicRecords', record);
+  return res.json({ message: 'Academic result saved.', record: { ...record, course } });
+}));
+
+app.get('/api/certificates/mine', requireAuth, requireRole('student'), (req, res) => {
+  const certificates = appState.certificates
+    .filter((entry) => entry.studentId === req.user.id)
+    .map((entry) => ({ ...entry }));
+  return res.json({ data: certificates });
+});
+
 function getLocalCampusAnswer(query, user) {
   const normalized = query.toLowerCase();
   if (/attendance|present|absent/.test(normalized)) {
@@ -1310,7 +1833,11 @@ function getLocalCampusAnswer(query, user) {
   if (/timetable|class|lecture|subject|schedule/.test(normalized)) {
     const ids = user.role === 'student' ? user.enrolledCourseIds || [] : null;
     const classes = appState.timetable
-      .filter((entry) => !ids || ids.includes(entry.courseId))
+      .filter((entry) =>
+        ids ? ids.includes(entry.courseId) :
+          user.role === 'faculty' ? entry.facultyId === user.id :
+            user.role === 'admin'
+      )
       .map((entry) => `${entry.day}, ${entry.slot}: ${getCourse(entry.courseId)?.name || 'Class'} in ${entry.room}`);
     return classes.length ? `Your current class timetable is: ${classes.join('; ')}.` : 'There are no classes in your timetable yet.';
   }
@@ -1321,7 +1848,11 @@ function getLocalCampusAnswer(query, user) {
   }
   if (/assignment|deadline|due date/.test(normalized)) {
     const courseIds = user.role === 'student' ? user.enrolledCourseIds || [] : null;
-    const assignmentsList = appState.assignments.filter((item) => !courseIds || courseIds.includes(item.courseId));
+    const assignmentsList = appState.assignments.filter((item) =>
+      courseIds ? courseIds.includes(item.courseId) :
+        user.role === 'faculty' ? item.facultyId === user.id :
+          user.role === 'admin'
+    );
     return assignmentsList.length
       ? `Your current assignments: ${assignmentsList.map((item) => `${item.title} (${getCourse(item.courseId)?.code || 'Course'}) due ${new Date(item.deadline).toLocaleString()}`).join('; ')}.`
       : 'There are no assignments available for your courses.';

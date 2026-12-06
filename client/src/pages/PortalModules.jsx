@@ -25,9 +25,12 @@ import {
   HeartHandshake,
   Layers,
   Lock,
+  MapPin,
   Megaphone,
+  Pencil,
   Plus,
   QrCode,
+  Route,
   Search,
   Send,
   Shield,
@@ -128,6 +131,7 @@ export function NoticesPage() {
       title="Notices & Announcements"
       description="The official verified college notices, administrative updates, and academic directives."
     >
+      {error && <div className="error-banner module-alert">{error}</div>}
       {error ? (
         <LoadingMessage error={error} />
       ) : (
@@ -206,15 +210,50 @@ export function ProfilePage() {
   const [profile, setProfile] = useState(null);
   const [courses, setCourses] = useState([]);
   const [error, setError] = useState('');
+  const [profileMessage, setProfileMessage] = useState('');
+  const [profileEdit, setProfileEdit] = useState({ name: '', phone: '', city: '', permanentAddress: '' });
+  const [passwordEdit, setPasswordEdit] = useState({ currentPassword: '', newPassword: '' });
 
   useEffect(() => {
     Promise.all([api(token).get('/profile'), api(token).get('/courses')])
       .then(([profileResponse, courseResponse]) => {
         setProfile(profileResponse.data.user);
         setCourses(courseResponse.data.data);
+        setProfileEdit({
+          name: profileResponse.data.user.name || '',
+          phone: profileResponse.data.user.phone || '',
+          city: profileResponse.data.user.city || '',
+          permanentAddress: profileResponse.data.user.permanentAddress || ''
+        });
       })
       .catch(() => setError('Could not load your student profile.'));
   }, [token]);
+
+  const saveProfile = async (event) => {
+    event.preventDefault();
+    setError('');
+    setProfileMessage('');
+    try {
+      const { data } = await api(token).patch('/profile', profileEdit);
+      setProfile(data.user);
+      setProfileMessage(data.message);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Could not update profile.');
+    }
+  };
+
+  const changePassword = async (event) => {
+    event.preventDefault();
+    setError('');
+    setProfileMessage('');
+    try {
+      const { data } = await api(token).patch('/profile/password', passwordEdit);
+      setPasswordEdit({ currentPassword: '', newPassword: '' });
+      setProfileMessage(data.message);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Could not change password.');
+    }
+  };
 
   return (
     <ModuleFrame
@@ -324,6 +363,23 @@ export function ProfilePage() {
               )}
             </div>
           </section>
+          <section className="panel-card glass-panel profile-edit-panel">
+            {profileMessage && <div className="success-banner module-alert">{profileMessage}</div>}
+            <form className="stack-form" onSubmit={saveProfile}>
+              <h2>Edit profile</h2>
+              <label>Full name<input value={profileEdit.name} onChange={(event) => setProfileEdit((current) => ({ ...current, name: event.target.value }))} required /></label>
+              <label>Phone<input value={profileEdit.phone} onChange={(event) => setProfileEdit((current) => ({ ...current, phone: event.target.value }))} /></label>
+              <label>City<input value={profileEdit.city} onChange={(event) => setProfileEdit((current) => ({ ...current, city: event.target.value }))} /></label>
+              <label>Address<textarea value={profileEdit.permanentAddress} onChange={(event) => setProfileEdit((current) => ({ ...current, permanentAddress: event.target.value }))} rows={3} /></label>
+              <button type="submit" className="primary-btn wide">Save profile</button>
+            </form>
+            <form className="stack-form" onSubmit={changePassword}>
+              <h2>Change password</h2>
+              <label>Current password<input type="password" value={passwordEdit.currentPassword} onChange={(event) => setPasswordEdit((current) => ({ ...current, currentPassword: event.target.value }))} required /></label>
+              <label>New password<input type="password" value={passwordEdit.newPassword} onChange={(event) => setPasswordEdit((current) => ({ ...current, newPassword: event.target.value }))} minLength={8} required /></label>
+              <button type="submit" className="secondary-btn wide">Change password</button>
+            </form>
+          </section>
         </div>
       )}
     </ModuleFrame>
@@ -333,6 +389,74 @@ export function ProfilePage() {
 // -------------------------------------------------------------
 // 3. TIMETABLE PAGE (Section 11)
 // -------------------------------------------------------------
+export function AcademicResultsPage() {
+  const { token } = useAuth();
+  const [academic, setAcademic] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    api(token)
+      .get('/academics/mine')
+      .then(({ data }) => setAcademic(data.data))
+      .catch((requestError) =>
+        setError(requestError.response?.data?.message || 'Could not load academic results.')
+      );
+  }, [token]);
+
+  return (
+    <ModuleFrame
+      eyebrow="Examinations & Results"
+      title="Academic Results"
+      description="Published course marks, grades, SGPA, and CGPA for your enrolled semesters."
+    >
+      {error ? (
+        <LoadingMessage error={error} />
+      ) : !academic ? (
+        <LoadingMessage />
+      ) : (
+        <>
+          <section className="admin-stat-grid">
+            <div className="summary-card glass-panel">
+              <span>SGPA</span>
+              <strong>{academic.sgpa.toFixed(2)}</strong>
+            </div>
+            <div className="summary-card glass-panel">
+              <span>CGPA</span>
+              <strong>{academic.cgpa.toFixed(2)}</strong>
+            </div>
+            <div className="summary-card glass-panel">
+              <span>Published Records</span>
+              <strong>{academic.publishedCount}</strong>
+            </div>
+          </section>
+          <section className="panel-card glass-panel">
+            <div className="section-header">
+              <h2>Semester Performance</h2>
+            </div>
+            <div className="attendance-record-list">
+              {academic.records.map((record) => (
+                <div className="attendance-record" key={record.id}>
+                  <div className="attendance-record-info">
+                    <strong>{record.course?.name || 'Course'}</strong>
+                    <span>{record.semester} · {record.session} · {record.course?.code}</span>
+                  </div>
+                  <div className="faculty-session-count">
+                    <strong>{record.internalMarks + record.externalMarks}/{record.maxMarks}</strong>
+                    <span>{record.grade} · {record.status}</span>
+                  </div>
+                </div>
+              ))}
+              {!academic.records.length && (
+                <div className="empty-inline">No examination results have been published yet.</div>
+              )}
+            </div>
+          </section>
+        </>
+      )}
+    </ModuleFrame>
+  );
+}
+
 export function TimetablePage() {
   const { token, user } = useAuth();
   const [entries, setEntries] = useState([]);
@@ -540,6 +664,7 @@ export function NotificationsPage() {
   const { token } = useAuth();
   const [notifications, setNotifications] = useState([]);
   const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
 
   useEffect(() => {
     api(token)
@@ -557,7 +682,9 @@ export function NotificationsPage() {
       {error ? (
         <LoadingMessage error={error} />
       ) : (
-        <motion.div
+        <>
+          {message && <div className="success-banner module-alert">{message}</div>}
+          <motion.div
           className="notice-list"
           variants={staggerChildren}
           initial="hidden"
@@ -581,6 +708,27 @@ export function NotificationsPage() {
                 </div>
                 <h2>{notification.title}</h2>
                 <p>{notification.message}</p>
+                {!notification.read && (
+                  <button
+                    type="button"
+                    className="secondary-btn small"
+                    onClick={async () => {
+                      try {
+                        await api(token).patch(`/notifications/${notification.id}/read`);
+                        setNotifications((current) =>
+                          current.map((item) =>
+                            item.id === notification.id ? { ...item, read: true } : item
+                          )
+                        );
+                        setMessage('Notification marked as read.');
+                      } catch (requestError) {
+                        setError(requestError.response?.data?.message || 'Could not update notification.');
+                      }
+                    }}
+                  >
+                    Mark as read
+                  </button>
+                )}
               </div>
             </motion.article>
           ))}
@@ -592,6 +740,7 @@ export function NotificationsPage() {
             </div>
           )}
         </motion.div>
+        </>
       )}
     </ModuleFrame>
   );
@@ -604,6 +753,7 @@ export function LibraryPage() {
   const { token } = useAuth();
   const [items, setItems] = useState([]);
   const [error, setError] = useState('');
+  const [libraryMessage, setLibraryMessage] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('All');
   const [selectedLecture, setSelectedLecture] = useState(null);
@@ -668,6 +818,8 @@ export function LibraryPage() {
       title="Digital Library & Lecture Vault"
       description="Borrow academic textbooks, read journals, and review high-definition recorded lecture sessions."
     >
+      {error && <div className="error-banner module-alert">{error}</div>}
+      {libraryMessage && <div className="success-banner module-alert">{libraryMessage}</div>}
       {error ? (
         <LoadingMessage error={error} />
       ) : (
@@ -798,7 +950,16 @@ export function LibraryPage() {
                   <button
                     type="button"
                     className="link-btn secondary small"
-                    onClick={() => alert(`Reserved "${item.title}" for collection at the front desk.`)}
+                    onClick={async () => {
+                      setLibraryMessage('');
+                      setError('');
+                      try {
+                        const { data } = await api(token).post('/library/reserve', { itemId: item.id });
+                        setLibraryMessage(data.message);
+                      } catch (requestError) {
+                        setError(requestError.response?.data?.message || 'Could not reserve this item.');
+                      }
+                    }}
                   >
                     Reserve Copy
                   </button>
@@ -894,12 +1055,18 @@ export function PlacementsPage() {
   const { token } = useAuth();
   const [drives, setDrives] = useState([]);
   const [error, setError] = useState('');
+  const [placementMessage, setPlacementMessage] = useState('');
+  const [applications, setApplications] = useState([]);
 
   useEffect(() => {
     api(token)
       .get('/placements')
       .then(({ data }) => setDrives(data.data))
       .catch(() => setError('Could not load placement drives.'));
+    api(token)
+      .get('/placements/applications/mine')
+      .then(({ data }) => setApplications(data.data))
+      .catch(() => {});
   }, [token]);
 
   return (
@@ -908,6 +1075,8 @@ export function PlacementsPage() {
       title="Campus Placements & Internships"
       description="On-campus recruiting drives, enterprise interview schedules, and career counseling."
     >
+      {placementMessage && <div className="success-banner module-alert">{placementMessage}</div>}
+      {error && <div className="error-banner module-alert">{error}</div>}
       {error ? (
         <LoadingMessage error={error} />
       ) : (
@@ -943,9 +1112,20 @@ export function PlacementsPage() {
               <button
                 type="button"
                 className="primary-btn small"
-                onClick={() => alert(`Applied to ${drive.company} for ${drive.role}. Application submitted.`)}
+                disabled={applications.some((application) => application.driveId === drive.id)}
+                onClick={async () => {
+                  setPlacementMessage('');
+                  setError('');
+                  try {
+                    const { data } = await api(token).post(`/placements/${drive.id}/apply`);
+                    setPlacementMessage(data.message);
+                    setApplications((current) => [...current, data.application]);
+                  } catch (requestError) {
+                    setError(requestError.response?.data?.message || 'Could not submit placement application.');
+                  }
+                }}
               >
-                Submit Application
+                {applications.some((application) => application.driveId === drive.id) ? 'Application Submitted' : 'Submit Application'}
               </button>
             </motion.article>
           ))}
@@ -973,6 +1153,7 @@ export function AttendancePage() {
   const [error, setError] = useState('');
   const [timeLeft, setTimeLeft] = useState(900); // 15 mins = 900s
   const [copied, setCopied] = useState(false);
+  const [attendanceSessions, setAttendanceSessions] = useState([]);
 
   const loadStudentAttendance = useCallback(async () => {
     const { data } = await api(token).get('/attendance/mine');
@@ -987,13 +1168,18 @@ export function AttendancePage() {
       }, 30000);
       return () => window.clearInterval(interval);
     } else {
-      api(token)
-        .get('/courses')
-        .then(({ data }) => {
-          setCourses(data.data);
-          if (data.data.length) setCourseId(data.data[0].id);
+      Promise.all([
+        api(token).get('/courses'),
+        api(token).get('/attendance/courses')
+      ])
+        .then(([courseResponse, attendanceResponse]) => {
+          setCourses(courseResponse.data.data);
+          setAttendanceSessions(attendanceResponse.data.data);
+          if (courseResponse.data.data.length) setCourseId(courseResponse.data.data[0].id);
         })
-        .catch(() => setError('Could not load your assigned courses.'));
+        .catch((err) =>
+          setError(err.response?.data?.message || 'Could not load faculty attendance records.')
+        );
     }
   }, [loadStudentAttendance, token, user?.role]);
 
@@ -1174,7 +1360,8 @@ export function AttendancePage() {
           </div>
         </>
       ) : (
-        <div className="attendance-layout">
+        <>
+          <div className="attendance-layout">
           <form className="form-card glass-panel" onSubmit={createSession}>
             <h2>Launch Attendance Session</h2>
             <p>
@@ -1248,7 +1435,41 @@ export function AttendancePage() {
               </p>
             </section>
           )}
-        </div>
+          </div>
+          {!!attendanceSessions.length && (
+          <section className="panel-card glass-panel faculty-attendance-history">
+            <div className="section-header">
+              <h2>Course Attendance History</h2>
+              <span className="pill muted">{attendanceSessions.length} sessions</span>
+            </div>
+            <div className="faculty-session-list">
+              {attendanceSessions.map((record) => (
+                <article className="faculty-session-row" key={record.sessionId}>
+                  <div>
+                    <strong>{record.course?.name || 'Course'}</strong>
+                    <span>{record.course?.code} · Room {record.room} · {new Date(record.date).toLocaleString()}</span>
+                  </div>
+                  <div className="faculty-session-count">
+                    <strong>{record.presentCount}/{record.enrolledCount}</strong>
+                    <span>present</span>
+                  </div>
+                  <div className="faculty-session-roster" aria-label="Student attendance roster">
+                    {record.students.slice(0, 6).map((student) => (
+                      <span
+                        key={student.id}
+                        className={`status-pill ${student.status === 'present' ? 'present' : 'absent'}`}
+                        title={`${student.name}: ${student.status}`}
+                      >
+                        {student.name}
+                      </span>
+                    ))}
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+          )}
+        </>
       )}
     </ModuleFrame>
   );
@@ -1282,19 +1503,62 @@ export function AdminPage() {
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [selectedRiskStudent, setSelectedRiskStudent] = useState(null);
+  const [pendingFaculty, setPendingFaculty] = useState([]);
+  const [campusLocations, setCampusLocations] = useState([]);
+  const [locationCategories, setLocationCategories] = useState([
+    'Academic', 'Research', 'Library', 'Events', 'Amenities', 'Athletics', 'Administration', 'Hostel', 'Medical'
+  ]);
+  const [editingLocationId, setEditingLocationId] = useState('');
+  const [locationForm, setLocationForm] = useState({
+    name: '',
+    subtitle: '',
+    category: 'Academic',
+    description: '',
+    lat: '26.7755',
+    lng: '75.8770',
+    floors: 2,
+    openRooms: 4,
+    totalRooms: 8,
+    accessHours: '08:30 - 20:00',
+    status: 'Open',
+    facilities: '',
+    routeLabel: '',
+    routeToId: '',
+    routeDistance: '',
+    routeDuration: '',
+    routeWaypoints: ''
+  });
+  const [serviceTickets, setServiceTickets] = useState([]);
 
   useEffect(() => {
     Promise.all([
       api(token).get('/admin/students'),
       api(token).get('/admin/users'),
       api(token).get('/courses'),
-      api(token).get('/departments')
+      api(token).get('/departments'),
+      api(token).get('/admin/faculty/pending'),
+      api(token).get('/campus-locations/all'),
+      api(token).get('/complaints')
     ])
-      .then(([studentResponse, userResponse, courseResponse, departmentResponse]) => {
+      .then(([
+        studentResponse,
+        userResponse,
+        courseResponse,
+        departmentResponse,
+        pendingFacultyResponse,
+        locationResponse,
+        complaintsResponse
+      ]) => {
         setStudents(studentResponse.data.data);
         setUsers(userResponse.data.data);
         setCourses(courseResponse.data.data);
         setDepartments(departmentResponse.data.data);
+        setPendingFaculty(pendingFacultyResponse.data.data);
+        setCampusLocations(locationResponse.data.data || []);
+        if (locationResponse.data.categories?.length) {
+          setLocationCategories(locationResponse.data.categories);
+        }
+        setServiceTickets(complaintsResponse.data.data || []);
         setCourseForm((previous) => ({
           ...previous,
           departmentId: previous.departmentId || departmentResponse.data.data[0]?.id || ''
@@ -1393,6 +1657,136 @@ export function AdminPage() {
     }
   };
 
+  const updateFacultyStatus = async (facultyId, status) => {
+    try {
+      const { data } = await api(token).patch(`/admin/faculty/${facultyId}/status`, { status });
+      setPendingFaculty((current) => current.filter((faculty) => faculty.id !== facultyId));
+      setUsers((current) =>
+        current.map((faculty) => faculty.id === facultyId ? data.user : faculty)
+      );
+      setNoticeMessage(`Faculty account ${status} successfully.`);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update faculty approval status.');
+    }
+  };
+
+  const resetLocationForm = () => {
+    setEditingLocationId('');
+    setLocationForm({
+      name: '',
+      subtitle: '',
+      category: locationCategories[0] || 'Academic',
+      description: '',
+      lat: '26.7755',
+      lng: '75.8770',
+      floors: 2,
+      openRooms: 4,
+      totalRooms: 8,
+      accessHours: '08:30 - 20:00',
+      status: 'Open',
+      facilities: '',
+      routeLabel: '',
+      routeToId: '',
+      routeDistance: '',
+      routeDuration: '',
+      routeWaypoints: ''
+    });
+  };
+
+  const editCampusLocation = (loc) => {
+    const firstRoute = Array.isArray(loc.routes) && loc.routes[0] ? loc.routes[0] : null;
+    setEditingLocationId(loc.id);
+    setLocationForm({
+      name: loc.name || '',
+      subtitle: loc.subtitle || '',
+      category: loc.category || 'Academic',
+      description: loc.description || '',
+      lat: String(loc.lat ?? ''),
+      lng: String(loc.lng ?? ''),
+      floors: loc.floors ?? 1,
+      openRooms: loc.openRooms ?? 0,
+      totalRooms: loc.totalRooms ?? 0,
+      accessHours: loc.accessHours || '08:30 - 20:00',
+      status: loc.status || 'Open',
+      facilities: (loc.facilities || []).join(', '),
+      routeLabel: firstRoute?.label || '',
+      routeToId: firstRoute?.toLocationId || '',
+      routeDistance: firstRoute?.distanceMeters ? String(firstRoute.distanceMeters) : '',
+      routeDuration: firstRoute?.durationMinutes ? String(firstRoute.durationMinutes) : '',
+      routeWaypoints: firstRoute?.coordinates
+        ? firstRoute.coordinates.map(([lat, lng]) => `${lat}, ${lng}`).join('\n')
+        : ''
+    });
+  };
+
+  const saveCampusLocation = async (event) => {
+    event.preventDefault();
+    setError('');
+    setNoticeMessage('');
+
+    const parsedWaypoints = locationForm.routeWaypoints
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => line.split(',').map((val) => Number(val.trim())))
+      .filter((pair) => pair.length === 2 && Number.isFinite(pair[0]) && Number.isFinite(pair[1]));
+
+    const routes = parsedWaypoints.length >= 2
+      ? [{
+          id: `route-${Date.now()}`,
+          toLocationId: locationForm.routeToId || '',
+          label: locationForm.routeLabel.trim() || `Walkway from ${locationForm.name.trim()}`,
+          distanceMeters: locationForm.routeDistance ? Number(locationForm.routeDistance) : null,
+          durationMinutes: locationForm.routeDuration ? Number(locationForm.routeDuration) : null,
+          coordinates: parsedWaypoints
+        }]
+      : [];
+
+    const payload = {
+      name: locationForm.name,
+      subtitle: locationForm.subtitle,
+      category: locationForm.category,
+      description: locationForm.description,
+      lat: Number(locationForm.lat),
+      lng: Number(locationForm.lng),
+      floors: Number(locationForm.floors),
+      openRooms: Number(locationForm.openRooms),
+      totalRooms: Number(locationForm.totalRooms),
+      accessHours: locationForm.accessHours,
+      status: locationForm.status,
+      facilities: locationForm.facilities,
+      routes
+    };
+
+    try {
+      if (editingLocationId) {
+        const { data } = await api(token).patch(`/campus-locations/${editingLocationId}`, payload);
+        setCampusLocations((prev) => prev.map((item) => (item.id === editingLocationId ? data.location : item)));
+        setNoticeMessage(`Updated campus location "${data.location.name}".`);
+      } else {
+        const { data } = await api(token).post('/campus-locations', payload);
+        setCampusLocations((prev) => [...prev, data.location]);
+        setNoticeMessage(`Added campus location "${data.location.name}".`);
+      }
+      resetLocationForm();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not save campus location.');
+    }
+  };
+
+  const deleteCampusLocation = async (locId, locName) => {
+    setError('');
+    setNoticeMessage('');
+    try {
+      await api(token).delete(`/campus-locations/${locId}`);
+      setCampusLocations((prev) => prev.filter((item) => item.id !== locId));
+      if (editingLocationId === locId) resetLocationForm();
+      setNoticeMessage(`Removed campus location "${locName}".`);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not remove campus location.');
+    }
+  };
+
   return (
     <ModuleFrame
       eyebrow="Administrator Workspace"
@@ -1420,6 +1814,35 @@ export function AdminPage() {
           <span>Academic Depts</span>
           <strong><AnimatedNumber value={departments.length} /></strong>
         </div>
+      </section>
+
+      <section className="panel-card glass-panel faculty-approval-panel">
+        <div className="admin-form-heading">
+          <Shield size={19} />
+          <h2>Faculty Verification Queue</h2>
+        </div>
+        {pendingFaculty.length ? (
+          <div className="faculty-approval-list">
+            {pendingFaculty.map((faculty) => (
+              <article className="faculty-approval-row" key={faculty.id}>
+                <div>
+                  <strong>{faculty.name}</strong>
+                  <span>{faculty.email} · {faculty.department}</span>
+                </div>
+                <div className="faculty-approval-actions">
+                  <button type="button" className="secondary-btn tiny" onClick={() => updateFacultyStatus(faculty.id, 'rejected')}>
+                    Reject
+                  </button>
+                  <button type="button" className="primary-btn small" onClick={() => updateFacultyStatus(faculty.id, 'approved')}>
+                    Approve
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="empty-inline">No faculty registrations are awaiting approval.</div>
+        )}
       </section>
 
       <section className="admin-analytics-grid" aria-label="Campus analytics and data model">
@@ -1604,7 +2027,12 @@ export function AdminPage() {
                 type="button"
                 className="primary-btn small"
                 onClick={() => {
-                  alert(`Empathetic advising invitation dispatched to ${selectedRiskStudent.name}.`);
+                  api(token).post('/admin/advising-invitations', {
+                    studentId: selectedRiskStudent.id,
+                    note: `Academic advising support is available for ${selectedRiskStudent.name}.`
+                  }).then(({ data }) => setNoticeMessage(data.message)).catch((requestError) =>
+                    setError(requestError.response?.data?.message || 'Could not send advising invitation.')
+                  );
                   setSelectedRiskStudent(null);
                 }}
               >
@@ -1818,6 +2246,218 @@ export function AdminPage() {
         </section>
       </section>
 
+      {/* Admin Service Requests Overview */}
+      <section className="panel-card glass-panel admin-services-panel">
+        <div className="admin-form-heading" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <FileCheck2 size={19} />
+            <h2>Service Desk Requests Queue ({serviceTickets.length})</h2>
+          </div>
+          <Link to="/complaints" className="secondary-btn small">Open Full Service Desk</Link>
+        </div>
+        <div className="admin-location-list">
+          {serviceTickets.slice(0, 6).map((ticket) => (
+            <article className="admin-location-row" key={ticket.id}>
+              <div className="admin-location-info">
+                <strong>{ticket.reference} · {ticket.title}</strong>
+                <span>{ticket.requesterName || 'User'} ({ticket.requesterRole}) · {ticket.category} · {ticket.location}</span>
+              </div>
+              <span className="status-pill">{ticket.status}</span>
+            </article>
+          ))}
+          {!serviceTickets.length && <div className="empty-inline">No service requests logged yet.</div>}
+        </div>
+      </section>
+
+      {/* Campus Map Locations Manager */}
+      <section id="campus-locations-manager" className="admin-grid">
+        <form className="form-card glass-panel stack-form" onSubmit={saveCampusLocation}>
+          <div className="admin-form-heading">
+            <MapPin size={19} />
+            <h2>{editingLocationId ? 'Edit Campus Location' : 'Add Campus Map Location'}</h2>
+          </div>
+          <input
+            aria-label="Location name"
+            placeholder="Building / Facility Name (e.g. Innovation Hub)"
+            value={locationForm.name}
+            onChange={(e) => setLocationForm((prev) => ({ ...prev, name: e.target.value }))}
+            required
+          />
+          <input
+            aria-label="Location subtitle"
+            placeholder="Subtitle (e.g. Mechanical & Design Wing)"
+            value={locationForm.subtitle}
+            onChange={(e) => setLocationForm((prev) => ({ ...prev, subtitle: e.target.value }))}
+          />
+          <div className="service-form-row">
+            <select
+              aria-label="Location category"
+              value={locationForm.category}
+              onChange={(e) => setLocationForm((prev) => ({ ...prev, category: e.target.value }))}
+            >
+              {locationCategories.map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
+            <input
+              aria-label="Status"
+              placeholder="Status (e.g. Open)"
+              value={locationForm.status}
+              onChange={(e) => setLocationForm((prev) => ({ ...prev, status: e.target.value }))}
+            />
+          </div>
+          <div className="service-form-row">
+            <input
+              aria-label="Latitude"
+              type="number"
+              step="any"
+              placeholder="Latitude (e.g. 26.7758)"
+              value={locationForm.lat}
+              onChange={(e) => setLocationForm((prev) => ({ ...prev, lat: e.target.value }))}
+              required
+            />
+            <input
+              aria-label="Longitude"
+              type="number"
+              step="any"
+              placeholder="Longitude (e.g. 75.8766)"
+              value={locationForm.lng}
+              onChange={(e) => setLocationForm((prev) => ({ ...prev, lng: e.target.value }))}
+              required
+            />
+          </div>
+          <div className="service-form-row">
+            <input
+              aria-label="Floors"
+              type="number"
+              min="1"
+              max="50"
+              placeholder="Floors"
+              value={locationForm.floors}
+              onChange={(e) => setLocationForm((prev) => ({ ...prev, floors: e.target.value }))}
+            />
+            <input
+              aria-label="Open rooms"
+              type="number"
+              min="0"
+              placeholder="Open Rooms"
+              value={locationForm.openRooms}
+              onChange={(e) => setLocationForm((prev) => ({ ...prev, openRooms: e.target.value }))}
+            />
+            <input
+              aria-label="Total rooms"
+              type="number"
+              min="0"
+              placeholder="Total Rooms"
+              value={locationForm.totalRooms}
+              onChange={(e) => setLocationForm((prev) => ({ ...prev, totalRooms: e.target.value }))}
+            />
+          </div>
+          <input
+            aria-label="Access hours"
+            placeholder="Access Hours (e.g. 08:30 - 20:00)"
+            value={locationForm.accessHours}
+            onChange={(e) => setLocationForm((prev) => ({ ...prev, accessHours: e.target.value }))}
+          />
+          <input
+            aria-label="Facilities comma separated"
+            placeholder="Facilities (comma-separated, e.g. Lecture Hall, Wi-Fi 6, Lab)"
+            value={locationForm.facilities}
+            onChange={(e) => setLocationForm((prev) => ({ ...prev, facilities: e.target.value }))}
+          />
+          <textarea
+            aria-label="Location description"
+            rows="2"
+            placeholder="Brief building description…"
+            value={locationForm.description}
+            onChange={(e) => setLocationForm((prev) => ({ ...prev, description: e.target.value }))}
+          />
+          <div className="service-workflow-box">
+            <h4><Route size={14} /> Optional Verified Walking Route</h4>
+            <input
+              aria-label="Route label"
+              placeholder="Route Label (e.g. Walkway to Central Library)"
+              value={locationForm.routeLabel}
+              onChange={(e) => setLocationForm((prev) => ({ ...prev, routeLabel: e.target.value }))}
+            />
+            <div className="service-form-row">
+              <input
+                aria-label="Distance in meters"
+                type="number"
+                min="1"
+                placeholder="Distance (m)"
+                value={locationForm.routeDistance}
+                onChange={(e) => setLocationForm((prev) => ({ ...prev, routeDistance: e.target.value }))}
+              />
+              <input
+                aria-label="Duration in minutes"
+                type="number"
+                min="1"
+                placeholder="Walk time (min)"
+                value={locationForm.routeDuration}
+                onChange={(e) => setLocationForm((prev) => ({ ...prev, routeDuration: e.target.value }))}
+              />
+            </div>
+            <textarea
+              aria-label="Route waypoint coordinates"
+              rows="3"
+              placeholder={'Optional waypoints (lat, lng per line, min 2 lines):\n26.7758, 75.8766\n26.7752, 75.8772'}
+              value={locationForm.routeWaypoints}
+              onChange={(e) => setLocationForm((prev) => ({ ...prev, routeWaypoints: e.target.value }))}
+            />
+          </div>
+          <div className="service-form-row">
+            <button className="primary-btn wide" type="submit">
+              {editingLocationId ? 'Update Campus Location' : 'Add Campus Location'}
+            </button>
+            {editingLocationId && (
+              <button className="secondary-btn" type="button" onClick={resetLocationForm}>
+                Cancel
+              </button>
+            )}
+          </div>
+        </form>
+
+        <section className="panel-card glass-panel">
+          <div className="admin-form-heading" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <Layers size={19} />
+              <h2>Managed Campus Locations ({campusLocations.length})</h2>
+            </div>
+            <Link to="/campus-map" className="secondary-btn small">Open Map</Link>
+          </div>
+          <div className="admin-location-list">
+            {campusLocations.map((loc) => (
+              <article className="admin-location-row" key={loc.id}>
+                <div className="admin-location-info">
+                  <strong>{loc.name}</strong>
+                  <span>
+                    {loc.category} · {Number(loc.lat).toFixed(4)}, {Number(loc.lng).toFixed(4)} · {(loc.routes || []).length} route(s)
+                  </span>
+                </div>
+                <div className="faculty-approval-actions">
+                  <button
+                    type="button"
+                    className="secondary-btn tiny"
+                    onClick={() => editCampusLocation(loc)}
+                  >
+                    <Pencil size={13} /> Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-btn tiny"
+                    onClick={() => deleteCampusLocation(loc.id, loc.name)}
+                  >
+                    <Trash2 size={13} /> Delete
+                  </button>
+                </div>
+              </article>
+            ))}
+            {!campusLocations.length && <div className="empty-inline">No campus locations configured yet.</div>}
+          </div>
+        </section>
+      </section>
+
       <div className="admin-footnote">
         <Shield size={15} /> All administrative modifications are authenticated and validated in the database.
       </div>
@@ -1829,10 +2469,22 @@ export function AdminPage() {
 // 11. CONFIDENTIAL SUPPORT PORTAL (Section 15)
 // -------------------------------------------------------------
 export function SupportPage() {
+  const { token, user } = useAuth();
+  const isStudent = user?.role === 'student';
   const [selectedSlot, setSelectedSlot] = useState('');
   const [supportCategory, setSupportCategory] = useState('Academic Advising');
   const [message, setMessage] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [supportError, setSupportError] = useState('');
+  const [appointments, setAppointments] = useState([]);
+
+  useEffect(() => {
+    if (!token || !isStudent) return;
+    api(token)
+      .get('/support/appointments/mine')
+      .then(({ data }) => setAppointments(data.data || []))
+      .catch(() => setAppointments([]));
+  }, [token, isStudent, submitted]);
 
   const availableSlots = [
     'Tomorrow · 10:00 AM - 10:45 AM',
@@ -1841,9 +2493,23 @@ export function SupportPage() {
     'Monday · 09:30 AM - 10:15 AM'
   ];
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setSubmitted(true);
+    setSupportError('');
+    const preferredDate = new Date();
+    preferredDate.setDate(preferredDate.getDate() + 1);
+    preferredDate.setHours(12, 0, 0, 0);
+    try {
+      await api(token).post('/support/appointments', {
+        topic: supportCategory,
+        preferredDate: preferredDate.toISOString(),
+        preferredTime: selectedSlot,
+        privacyConsent: true
+      });
+      setSubmitted(true);
+    } catch (requestError) {
+      setSupportError(requestError.response?.data?.message || 'Could not submit your support appointment.');
+    }
   };
 
   return (
@@ -1862,16 +2528,27 @@ export function SupportPage() {
             </div>
           </div>
 
-          {submitted ? (
+          {!isStudent ? (
+            <div className="support-success-box">
+              <Shield size={32} className="text-primary" />
+              <h3>Student Advising Booking</h3>
+              <p>
+                Confidential consultation scheduling is reserved for enrolled students. Faculty and administrators can manage service workflows from the Service Desk.
+              </p>
+              <Link to="/complaints" className="primary-btn small">
+                Open Service Desk
+              </Link>
+            </div>
+          ) : submitted ? (
             <motion.div
               className="support-success-box"
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
             >
               <CheckCircle2 size={36} color="var(--success)" />
-              <h3>Your Consultation is Confirmed</h3>
+              <h3>Your Consultation Request is Submitted</h3>
               <p>
-                An appointment slot has been discreetly reserved for you. A confidential confirmation has been sent to your private inbox.
+                Your request was saved securely. It remains pending until an advisor confirms the private appointment.
               </p>
               <button
                 type="button"
@@ -1883,6 +2560,7 @@ export function SupportPage() {
             </motion.div>
           ) : (
             <form onSubmit={handleSubmit} className="stack-form">
+              {supportError && <div className="error-banner" role="alert">{supportError}</div>}
               <label htmlFor="support-category">Advising Category</label>
               <select
                 id="support-category"
@@ -1963,6 +2641,25 @@ export function SupportPage() {
               </li>
             </ul>
           </div>
+          {isStudent && (
+            <div className="panel-card glass-panel" style={{ marginTop: '18px' }}>
+              <h3>Your Scheduled Requests ({appointments.length})</h3>
+              <ul className="support-list">
+                {appointments.map((appt) => (
+                  <li key={appt.id}>
+                    <Clock size={16} className="text-primary" />
+                    <div>
+                      <strong>{appt.topic} · {appt.status}</strong>
+                      <span>{appt.preferredTime}</span>
+                    </div>
+                  </li>
+                ))}
+                {!appointments.length && (
+                  <li className="empty-inline">No consultation requests scheduled yet.</li>
+                )}
+              </ul>
+            </div>
+          )}
         </section>
       </div>
     </ModuleFrame>
@@ -2088,6 +2785,25 @@ export function DiningPage() {
               </div>
             )}
           </div>
+          {isStudent && (
+            <div className="panel-card glass-panel" style={{ marginTop: '18px' }}>
+              <h3>Your Scheduled Requests ({appointments.length})</h3>
+              <ul className="support-list">
+                {appointments.map((appt) => (
+                  <li key={appt.id}>
+                    <Clock size={16} className="text-primary" />
+                    <div>
+                      <strong>{appt.topic} · {appt.status}</strong>
+                      <span>{appt.preferredTime}</span>
+                    </div>
+                  </li>
+                ))}
+                {!appointments.length && (
+                  <li className="empty-inline">No consultation requests scheduled yet.</li>
+                )}
+              </ul>
+            </div>
+          )}
         </section>
       </div>
     </ModuleFrame>
@@ -2098,27 +2814,19 @@ export function DiningPage() {
 // 13. CERTIFICATES & CREDENTIALS (Section 16)
 // -------------------------------------------------------------
 export function CertificatesPage() {
-  const { user } = useAuth();
+  const { token, user } = useAuth();
   const [selectedCert, setSelectedCert] = useState(null);
+  const [certificates, setCertificates] = useState([]);
+  const [error, setError] = useState('');
 
-  const certificates = [
-    {
-      id: 'cert-1',
-      title: 'MCA Semester III Course Registration',
-      issuer: 'School of Computer Applications',
-      date: 'November 2026',
-      credentialId: 'JECRC-25MCAN0042-III',
-      grade: '8 courses · Active enrollment'
-    },
-    {
-      id: 'cert-2',
-      title: 'Semester Attendance Credential',
-      issuer: 'JECRC University Academic Office',
-      date: 'November 2026',
-      credentialId: 'JECRC-ATT-25MCAN0042',
-      grade: '89.25% attendance'
-    }
-  ];
+  useEffect(() => {
+    api(token)
+      .get('/certificates/mine')
+      .then(({ data }) => setCertificates(data.data))
+      .catch((requestError) =>
+        setError(requestError.response?.data?.message || 'Could not load academic credentials.')
+      );
+  }, [token]);
 
   return (
     <ModuleFrame
@@ -2126,6 +2834,10 @@ export function CertificatesPage() {
       title="Verifiable Credentials & Certificates"
       description="Cryptographically signed degrees, dean's certificates, and verified course completion badges."
     >
+      {error && <div className="error-banner module-alert">{error}</div>}
+      {!error && !certificates.length && (
+        <div className="empty-state glass-panel">No academic credentials are published for this account.</div>
+      )}
       <div className="certificates-grid">
         {certificates.map((cert) => (
           <article className="certificate-card glass-panel" key={cert.id}>
@@ -2137,7 +2849,7 @@ export function CertificatesPage() {
               <h2>{cert.title}</h2>
               <p>{cert.grade}</p>
               <div className="certificate-meta">
-                <span>Issued: {cert.date}</span>
+                <span>Issued: {cert.issuedAt ? new Date(cert.issuedAt).toLocaleDateString() : 'Pending issuance'}</span>
                 <code>{cert.credentialId}</code>
               </div>
             </div>
@@ -2186,9 +2898,26 @@ export function CertificatesPage() {
             <button
               type="button"
               className="secondary-btn small wide"
-              onClick={() => alert('Official PDF certificate downloaded with cryptographic watermark.')}
+              onClick={() => {
+                const record = [
+                  'CampusPulse AI - Verified Academic Credential',
+                  `Recipient: ${user?.name || 'Student'}`,
+                  `Title: ${selectedCert.title}`,
+                  `Issuer: ${selectedCert.issuer}`,
+                  `Credential ID: ${selectedCert.credentialId}`,
+                  `Grade: ${selectedCert.grade}`,
+                  `Issued: ${selectedCert.issuedAt ? new Date(selectedCert.issuedAt).toLocaleString() : 'Pending'}`
+                ].join('\n');
+                const blob = new Blob([record], { type: 'text/plain;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const anchor = document.createElement('a');
+                anchor.href = url;
+                anchor.download = `${selectedCert.credentialId}.txt`;
+                anchor.click();
+                URL.revokeObjectURL(url);
+              }}
             >
-              Download PDF with Official Seal
+              Download Credential Record
             </button>
           </div>
         )}
@@ -2201,12 +2930,20 @@ export function CertificatesPage() {
 // 14. CAMPUS MAP PAGE (Section 13)
 // -------------------------------------------------------------
 export function CampusMapPage() {
+  const { user } = useAuth();
   return (
     <ModuleFrame
       eyebrow="Campus Navigation"
       title="Interactive Campus Map & Facilities"
-      description="Explore university buildings, classroom locations, lab access, and live vacancies."
+      description="Explore university buildings, classroom locations, lab access, and verified campus walking routes."
     >
+      {user?.role === 'admin' && (
+        <div className="map-admin-shortcut">
+          <Link to="/admin#campus-locations-manager" className="secondary-btn small">
+            <MapPin size={14} /> Manage Campus Locations in Admin
+          </Link>
+        </div>
+      )}
       <InteractiveMap />
     </ModuleFrame>
   );

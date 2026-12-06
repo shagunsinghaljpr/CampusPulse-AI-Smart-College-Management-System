@@ -103,7 +103,7 @@ export default function ChatbotPage() {
 
   const toggleVoiceInput = () => {
     if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
-      alert('Voice dictation is not supported in this browser. Please use keyboard input.');
+      setError('Voice dictation is not supported in this browser. Please use keyboard input.');
       return;
     }
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;

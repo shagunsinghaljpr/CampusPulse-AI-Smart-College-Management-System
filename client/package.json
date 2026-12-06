@@ -15,6 +15,7 @@
     "campuspulse-ai": "file:..",
     "framer-motion": "^11.11.11",
     "gsap": "^3.15.1",
+    "leaflet": "^1.9.4",
     "lottie-react": "^2.4.2",
     "lucide-react": "^0.454.0",
     "react": "^18.3.1",

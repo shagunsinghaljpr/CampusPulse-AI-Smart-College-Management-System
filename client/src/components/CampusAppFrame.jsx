@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   Gamepad2,
+  GraduationCap,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -23,6 +24,7 @@ const primaryLinks = [
   { title: 'Overview', to: '/home', icon: LayoutDashboard },
   { title: 'Timetable', to: '/timetable', icon: CalendarRange },
   { title: 'Attendance', to: '/attendance', icon: ClipboardCheck },
+  { title: 'Academic results', to: '/academics', icon: GraduationCap, roles: ['student'] },
   { title: 'Assignments', to: '/assignments', icon: ClipboardList, roles: ['faculty'] },
   { title: 'Learning library', to: '/library', icon: BookOpen },
   { title: 'Notices', to: '/notices', icon: BellRing },
@@ -32,17 +34,17 @@ const primaryLinks = [
 ];
 
 const serviceLinks = [
-  { title: 'Complaints & requests', to: '/complaints' },
+  { title: 'Service desk', to: '/complaints' },
   { title: 'Lost & found', to: '/lost-found' },
   { title: 'World news', to: '/news' },
   { title: 'Campus map', to: '/campus-map' },
   { title: 'Resources', to: '/resources' },
-  { title: 'Student support', to: '/support' },
+  { title: 'Student support', to: '/support', roles: ['student'] },
   { title: 'Admissions', to: '/admissions' },
   { title: 'Placements', to: '/placements' },
   { title: 'Food Hub', to: '/food-hub' },
   { title: 'Demo Payments', to: '/payments' },
-  { title: 'Certificates', to: '/certificates' }
+  { title: 'Certificates', to: '/certificates', roles: ['student'] }
 ];
 
 export default function CampusAppFrame({ currentPage, children, actions }) {
@@ -55,10 +57,22 @@ export default function CampusAppFrame({ currentPage, children, actions }) {
     ...primaryLinks.filter(({ roles }) => !roles || roles.includes(user?.role)),
     ...(user?.role === 'admin' ? [{ title: 'Administration', to: '/admin', icon: Shield }] : [])
   ];
+  const visibleServiceLinks = serviceLinks
+    .filter(({ roles }) => !roles || roles.includes(user?.role))
+    .map((item) => item.to === '/complaints'
+      ? {
+          ...item,
+          title: user?.role === 'faculty'
+            ? 'Faculty service desk'
+            : user?.role === 'admin'
+              ? 'Service requests'
+              : 'Student service desk'
+        }
+      : item);
 
   useEffect(() => {
-    if (serviceLinks.some(({ to }) => pathname === to)) setServicesOpen(true);
-  }, [pathname]);
+    if (visibleServiceLinks.some(({ to }) => pathname === to)) setServicesOpen(true);
+  }, [pathname, visibleServiceLinks]);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -107,7 +121,7 @@ export default function CampusAppFrame({ currentPage, children, actions }) {
         </button>
         {servicesOpen && (
           <nav className="app-nav app-service-nav" aria-label="Additional campus services">
-            {serviceLinks.map(({ title, to }) => (
+            {visibleServiceLinks.map(({ title, to }) => (
               <NavLink key={to} to={to} onClick={() => setMobileNavOpen(false)}>{title}</NavLink>
             ))}
           </nav>

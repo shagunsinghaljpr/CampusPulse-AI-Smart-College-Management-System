@@ -96,9 +96,19 @@ export default function LectureViewerModal({ isOpen, onClose, lecture }) {
             <button
               type="button"
               className="secondary-btn small"
-              onClick={() => alert('Lecture slides PDF downloaded.')}
+              onClick={() => {
+                const blob = new Blob([
+                  `${lecture.title}\n${lecture.course}\nFaculty: ${lecture.faculty}\n\n${lecture.summary || ''}`
+                ], { type: 'text/plain;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const anchor = document.createElement('a');
+                anchor.href = url;
+                anchor.download = `${lecture.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-notes.txt`;
+                anchor.click();
+                URL.revokeObjectURL(url);
+              }}
             >
-              <Download size={15} /> Download Lecture Slides (PDF)
+              <Download size={15} /> Download Lecture Notes
             </button>
             <button
               type="button"

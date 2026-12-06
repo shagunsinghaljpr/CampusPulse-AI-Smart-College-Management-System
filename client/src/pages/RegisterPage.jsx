@@ -26,7 +26,8 @@ export default function RegisterPage() {
     password: '',
     role: 'student',
     department: 'Computer Science',
-    studentId: ''
+    studentId: '',
+    facultyEmployeeId: ''
   });
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -58,8 +59,17 @@ export default function RegisterPage() {
     setError('');
 
     try {
-      await register(form);
-      navigate('/home');
+      const response = await register(form);
+      if (form.role === 'faculty') {
+        navigate('/login', {
+          replace: true,
+          state: {
+            message: response.message || 'Your faculty account is awaiting administrator approval.'
+          }
+        });
+      } else {
+        navigate('/home');
+      }
     } catch (err) {
       setError(
         err.response?.data?.message ||
@@ -242,10 +252,11 @@ export default function RegisterPage() {
               <label>
                 <span>{form.role === 'student' ? 'Student ID' : 'Faculty ID'}</span>
                 <input
-                  name="studentId"
-                  value={form.studentId}
+                  name={form.role === 'student' ? 'studentId' : 'facultyEmployeeId'}
+                  value={form.role === 'student' ? form.studentId : form.facultyEmployeeId}
                   onChange={handleChange}
                   placeholder={form.role === 'student' ? 'e.g. CS-2024-089' : 'e.g. FAC-501'}
+                  required={form.role === 'faculty'}
                 />
               </label>
             </div>

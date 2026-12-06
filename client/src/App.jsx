@@ -24,6 +24,7 @@ const AdmissionsPage = lazy(() => import('./pages/PortalModules').then((module) 
 const PlacementsPage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.PlacementsPage })));
 const ProfilePage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.ProfilePage })));
 const TimetablePage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.TimetablePage })));
+const AcademicResultsPage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.AcademicResultsPage })));
 const AttendancePage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.AttendancePage })));
 const AdminPage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.AdminPage })));
 const GamesPage = lazy(() => import('./pages/GamesPage'));
@@ -158,6 +159,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <TimetablePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/academics"
+          element={
+            <ProtectedRoute roles={['student']}>
+              <AcademicResultsPage />
             </ProtectedRoute>
           }
         />

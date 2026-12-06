@@ -264,7 +264,9 @@ export default function LostFoundPage() {
                   whileHover={{ y: -3 }}
                 >
                   {item.image && (
-                    <img src={getApiAssetUrl(item.image)} alt={item.title} className="event-image" />
+                    <div className="event-image-wrap">
+                      <img src={getApiAssetUrl(item.image)} alt={item.title} className="event-image" />
+                    </div>
                   )}
                   <div className="card-body">
                     <div className="meta-row">
@@ -290,11 +292,22 @@ export default function LostFoundPage() {
                     <button
                       type="button"
                       className="link-btn secondary small wide"
-                      onClick={() =>
-                        alert(
-                          `Inquiry registered for "${item.title}". Visit the Campus Security Desk in Block A with valid ID to claim.`
-                        )
-                      }
+                      onClick={async () => {
+                        try {
+                          const { data } = await api.post(
+                            `/lost-found/${item.id}/claim`,
+                            {},
+                            { headers: { Authorization: `Bearer ${token}` } }
+                          );
+                          setToast({ type: 'success', title: 'Claim submitted', message: data.message });
+                        } catch (requestError) {
+                          setToast({
+                            type: 'error',
+                            title: 'Could not submit claim',
+                            message: requestError.response?.data?.message || 'Please try again.'
+                          });
+                        }
+                      }}
                     >
                       File Ownership Claim
                     </button>

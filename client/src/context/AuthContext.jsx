@@ -60,6 +60,9 @@ export function AuthProvider({ children }) {
 
   const register = async (payload) => {
     const response = await api.post('/auth/register', payload);
+    if (payload.role === 'faculty' && response.data.user?.facultyStatus === 'pending') {
+      return response.data;
+    }
     const nextToken = response.data.token;
     localStorage.setItem('campuspulse-token', nextToken);
     setToken(nextToken);
