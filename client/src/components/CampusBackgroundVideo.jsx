@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
+import campusStudentsPhoto from '../assets/images/campus/campus-students.webp';
 
 export default function CampusBackgroundVideo() {
   const { pathname } = useLocation();
   const videoRef = useRef(null);
-  const hasPlayedRef = useRef(false);
   const manualPauseRef = useRef(false);
-  const userMutedRef = useRef(false);
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(true);
+  const [volume, setVolume] = useState(0.6);
   const [soundBlocked, setSoundBlocked] = useState(false);
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
   const [error, setError] = useState('');
@@ -19,14 +19,11 @@ export default function CampusBackgroundVideo() {
     if (!video) return undefined;
 
     let active = true;
-    const removeSoundGestureListeners = () => {
-      window.removeEventListener('pointerdown', enableSound);
-      window.removeEventListener('keydown', enableSound);
-    };
-    const playMuted = async () => {
-      video.muted = true;
-      setMuted(true);
-      setSoundBlocked(true);
+    video.muted = true;
+    video.defaultMuted = true;
+    video.volume = 0.6;
+
+    const startMuted = async () => {
       try {
         await video.play();
         if (active) {
@@ -37,61 +34,38 @@ export default function CampusBackgroundVideo() {
         if (active) setPlaybackBlocked(true);
       }
     };
-    const startWithFallback = async () => {
-      video.muted = false;
-      try {
-        await video.play();
-        if (active) {
-          setMuted(false);
-          setSoundBlocked(false);
-          setPlaybackBlocked(false);
-          setError('');
-          userMutedRef.current = false;
-          removeSoundGestureListeners();
-        }
-      } catch {
-        if (!active) return;
-        await playMuted();
-      }
-    };
-    const enableSound = async (event) => {
-      if (event.target instanceof Element && event.target.closest('.campus-background-controls')) return;
-      video.muted = false;
-      try {
-        await video.play();
-        if (!active) return;
-        setMuted(false);
-        setSoundBlocked(false);
-        setPlaybackBlocked(false);
-        setError('');
-        userMutedRef.current = false;
-        removeSoundGestureListeners();
-      } catch {
-        if (active) await playMuted();
-      }
-    };
     const resumeWhenVisible = () => {
-      if (document.visibilityState !== 'visible' || !video.paused || manualPauseRef.current) return;
-      if (video.muted) {
-        void video.play().then(() => {
-          if (active) setPlaybackBlocked(false);
-        }).catch(() => {
-          if (active) setPlaybackBlocked(true);
-        });
-      } else {
-        void startWithFallback();
+      if (document.visibilityState === 'hidden') {
+        if (!video.paused && !manualPauseRef.current) video.pause();
+        return;
       }
+
+      if (manualPauseRef.current || !video.paused || video.error) return;
+      void video.play().then(() => {
+        if (active) setPlaybackBlocked(false);
+      }).catch(async () => {
+        if (!active) return;
+        if (!video.muted) {
+          video.muted = true;
+          setMuted(true);
+          setSoundBlocked(true);
+          try {
+            await video.play();
+            if (active) setPlaybackBlocked(false);
+          } catch {
+            if (active) setPlaybackBlocked(true);
+          }
+        } else {
+          setPlaybackBlocked(true);
+        }
+      });
     };
 
-    void startWithFallback();
-    window.addEventListener('pointerdown', enableSound);
-    window.addEventListener('keydown', enableSound);
+    void startMuted();
     document.addEventListener('visibilitychange', resumeWhenVisible);
 
     return () => {
       active = false;
-      window.removeEventListener('pointerdown', enableSound);
-      window.removeEventListener('keydown', enableSound);
       document.removeEventListener('visibilitychange', resumeWhenVisible);
     };
   }, []);
@@ -100,32 +74,23 @@ export default function CampusBackgroundVideo() {
     const video = videoRef.current;
     if (!video || !video.paused) return;
     manualPauseRef.current = false;
-    if (userMutedRef.current) {
-      try {
-        await video.play();
-        setPlaybackBlocked(false);
-        setError('');
-      } catch {
-        setPlaybackBlocked(true);
-      }
-      return;
-    }
-    video.muted = false;
     try {
       await video.play();
-      setMuted(false);
-      setSoundBlocked(false);
       setPlaybackBlocked(false);
       setError('');
     } catch {
-      video.muted = true;
-      setMuted(true);
-      setSoundBlocked(true);
-      try {
-        await video.play();
-        setPlaybackBlocked(false);
-        setError('');
-      } catch {
+      if (!video.muted) {
+        video.muted = true;
+        setMuted(true);
+        setSoundBlocked(true);
+        try {
+          await video.play();
+          setPlaybackBlocked(false);
+          setError('');
+        } catch {
+          setPlaybackBlocked(true);
+        }
+      } else {
         setPlaybackBlocked(true);
       }
     }
@@ -148,10 +113,10 @@ export default function CampusBackgroundVideo() {
     if (!video) return;
 
     if (video.muted) {
-      userMutedRef.current = false;
       video.muted = false;
       try {
         await video.play();
+        setMuted(false);
         setSoundBlocked(false);
         setPlaybackBlocked(false);
         setError('');
@@ -159,15 +124,16 @@ export default function CampusBackgroundVideo() {
         video.muted = true;
         setSoundBlocked(true);
         setMuted(true);
-        try {
-          await video.play();
-          setPlaybackBlocked(false);
-        } catch {
-          setPlaybackBlocked(true);
+        if (video.paused) {
+          try {
+            await video.play();
+            setPlaybackBlocked(false);
+          } catch {
+            setPlaybackBlocked(true);
+          }
         }
       }
     } else {
-      userMutedRef.current = true;
       video.muted = true;
       setSoundBlocked(false);
     }
@@ -181,27 +147,17 @@ export default function CampusBackgroundVideo() {
           ref={videoRef}
           className="campus-background-video"
           autoPlay
+          muted
           loop
           playsInline
-          preload="auto"
+          preload="metadata"
+          poster={campusStudentsPhoto}
           onPlay={() => {
-            hasPlayedRef.current = true;
             setPlaying(true);
             setPlaybackBlocked(false);
           }}
           onPause={() => {
             setPlaying(false);
-            if (manualPauseRef.current || !hasPlayedRef.current || document.visibilityState !== 'visible') return;
-            hasPlayedRef.current = false;
-            window.setTimeout(() => {
-              const video = videoRef.current;
-              if (!video?.paused || document.visibilityState !== 'visible') return;
-              if (video.muted) {
-                void video.play().catch(() => setPlaybackBlocked(true));
-              } else {
-                void resumePlayback();
-              }
-            }, 250);
           }}
           onVolumeChange={(event) => setMuted(event.currentTarget.muted)}
           onError={() => {
@@ -221,7 +177,7 @@ export default function CampusBackgroundVideo() {
       >
         {error && <span className="campus-background-status" role="status">{error}</span>}
         {!error && playbackBlocked && <span className="campus-background-status" role="status">Tap play to resume video</span>}
-        {!error && !playbackBlocked && soundBlocked && <span className="campus-background-status" role="status">Tap for sound</span>}
+        {!error && !playbackBlocked && soundBlocked && <span className="campus-background-status" role="status">Sound blocked; use the speaker control to retry</span>}
         <button
           type="button"
           aria-label={playing ? 'Pause campus background video' : 'Play campus background video'}
@@ -238,6 +194,20 @@ export default function CampusBackgroundVideo() {
         >
           {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
         </button>
+        <input
+          type="range"
+          className="campus-background-volume"
+          aria-label="Campus video volume"
+          min="0"
+          max="1"
+          step="0.05"
+          value={volume}
+          onChange={(event) => {
+            const nextVolume = Number(event.target.value);
+            setVolume(nextVolume);
+            if (videoRef.current) videoRef.current.volume = nextVolume;
+          }}
+        />
       </div>
     </>
   );

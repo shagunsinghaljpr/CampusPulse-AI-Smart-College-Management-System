@@ -29,16 +29,22 @@ export const modelsByCollection = {
   }),
   assignments: model('Assignment', 'assignments', {
     title: { type: String, required: true },
+    description: { type: String, default: '' },
     courseId: { type: String, required: true, index: true },
     facultyId: { type: String, required: true },
-    deadline: { type: Date, required: true }
+    deadline: { type: Date, required: true },
+    maxMarks: { type: Number, min: 1, max: 1000, default: 100 }
   }),
   assignmentSubmissions: model('AssignmentSubmission', 'assignmentSubmissions', {
     assignmentId: { type: String, required: true, index: true },
     studentId: { type: String, required: true, index: true },
     text: { type: String, required: true, maxlength: 10000 },
     submittedAt: { type: Date, required: true },
-    status: { type: String, enum: ['Submitted'], default: 'Submitted' }
+    status: { type: String, enum: ['Submitted', 'Reviewed'], default: 'Submitted' },
+    marks: { type: Number, min: 0 },
+    feedback: { type: String, default: '' },
+    reviewedBy: String,
+    reviewedAt: Date
   }, [[{ assignmentId: 1, studentId: 1 }, { unique: true }]]),
   attendanceRecords: model('AttendanceRecord', 'attendanceRecords', {
     studentId: { type: String, required: true, index: true },
@@ -177,21 +183,23 @@ export const modelsByCollection = {
     orderNumber: { type: String, required: true, unique: true },
     checkoutRequestId: { type: String, required: true },
     status: { type: String, required: true },
-    paymentMethod: { type: String, enum: ['razorpay', 'cod'], required: true },
-    paymentStatus: { type: String, enum: ['pending', 'authorized', 'paid', 'failed', 'refunded'], default: 'pending' },
+    paymentMethod: { type: String, enum: ['demo_upi', 'demo_card', 'demo_netbanking'], required: true },
+    paymentStatus: { type: String, enum: ['pending', 'authorized', 'paid', 'failed', 'cancelled', 'refunded'], default: 'pending' },
+    transactionId: { type: String, default: undefined },
+    demoMode: { type: Boolean, enum: [true], default: true },
     totalPaise: { type: Number, min: 0, required: true }
   }, [[{ userId: 1, checkoutRequestId: 1 }, { unique: true }], [{ userId: 1, createdAt: -1 }, {}]]),
   foodPayments: model('FoodPayment', 'foodPayments', {
     userId: { type: String, required: true, index: true },
     orderId: { type: String, required: true, unique: true },
-    provider: { type: String, enum: ['razorpay', 'cod'], required: true },
-    status: { type: String, enum: ['pending', 'authorized', 'paid', 'failed', 'refunded'], default: 'pending' },
+    method: { type: String, enum: ['demo_upi', 'demo_card', 'demo_netbanking'], required: true },
+    status: { type: String, enum: ['pending', 'authorized', 'paid', 'failed', 'cancelled', 'refunded'], default: 'pending' },
     amountPaise: { type: Number, min: 0, required: true },
-    razorpayOrderId: { type: String, default: undefined },
-    razorpayPaymentId: { type: String, default: undefined }
+    transactionId: { type: String, required: true },
+    demoMode: { type: Boolean, enum: [true], required: true }
   }, [
-    [{ razorpayOrderId: 1 }, { unique: true, partialFilterExpression: { razorpayOrderId: { $type: 'string' } } }],
-    [{ razorpayPaymentId: 1 }, { unique: true, partialFilterExpression: { razorpayPaymentId: { $type: 'string' } } }]
+    [{ userId: 1, createdAt: -1 }, {}],
+    [{ transactionId: 1 }, { unique: true, partialFilterExpression: { transactionId: { $type: 'string' } } }]
   ]),
   demoPayments: model('DemoPayment', 'demoPayments', {
     transactionId: { type: String, required: true, unique: true },

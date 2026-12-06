@@ -61,7 +61,12 @@ export default function RegisterPage() {
       await register(form);
       navigate('/home');
     } catch (err) {
-      setError(err.response?.data?.message || 'Registration failed. Please review details.');
+      setError(
+        err.response?.data?.message ||
+        (!err.response
+          ? 'Cannot reach the CampusPulse API. Check the Vercel VITE_API_URL setting and API service status.'
+          : 'Registration failed. Please review the required details.')
+      );
     } finally {
       setLoading(false);
     }
@@ -86,9 +91,9 @@ export default function RegisterPage() {
         {/* Split Screen Side Branding */}
         <div className="auth-brand-side">
           <Link to="/" className="brand-wrap">
-            <div className="brand-mark">CP</div>
+            <div className="brand-mark" aria-hidden="true">CP</div>
             <div className="brand-text">
-              <span className="brand-title">CampusPulse</span>
+              <span className="brand-title">CampusPulse AI</span>
               <span className="brand-tag">AI Platform</span>
             </div>
           </Link>

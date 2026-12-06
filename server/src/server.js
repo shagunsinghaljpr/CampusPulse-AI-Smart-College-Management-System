@@ -21,6 +21,8 @@ import { modelsByCollection } from './models/index.js';
 import { configureArena } from './realtime/arena.js';
 import { createFoodRouter } from './routes/food.js';
 import { createDemoPaymentRouter } from './routes/demo-payments.js';
+import { parseAssignmentInput, parseAssignmentReview } from './assignment-utils.js';
+import { calculateCourseAttendanceRate, isFacultyAssignedToCourse } from './dashboard-utils.js';
 import {
   foodCategories as seedFoodCategories,
   foodCoupons as seedFoodCoupons,
@@ -69,6 +71,7 @@ const imageUpload = multer({
 });
 const WEEK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const isMongoConnected = { value: false };
+const CORS_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
 const newsFeeds = {
   world: {
     label: 'The Hindu · World',
@@ -304,16 +307,16 @@ function buildStudentDashboard(student) {
 }
 
 function buildFacultyDashboard(faculty) {
+  const facultyAssignments = appState.assignments.filter((item) => item.facultyId === faculty.id);
+  const facultyAssignmentIds = new Set(facultyAssignments.map((item) => item.id));
   const assignedCourses = appState.courses.filter((course) => course.facultyId === faculty.id).map((course) => ({
     ...course,
     students: appState.users.filter((student) => student.role === 'student' && (student.enrolledCourseIds || []).includes(course.id)).length,
-    attendance: Math.round(
-      (appState.attendanceRecords.filter((record) =>
-        record.status === 'present' && appState.attendanceSessions.some((session) =>
-          session.id === record.sessionId && session.courseId === course.id
-        )
-      ).length /
-        Math.max(1, appState.attendanceSessions.filter((session) => session.courseId === course.id).length)) * 100
+    attendance: calculateCourseAttendanceRate(
+      course.id,
+      appState.users,
+      appState.attendanceSessions,
+      appState.attendanceRecords
     ),
     assignments: appState.assignments.filter((item) => item.courseId === course.id).length
   }));
@@ -325,15 +328,22 @@ function buildFacultyDashboard(faculty) {
       students: new Set(assignedCourses.flatMap((course) =>
         appState.users.filter((student) => student.role === 'student' && (student.enrolledCourseIds || []).includes(course.id)).map((student) => student.id)
       )).size,
-      pendingReviews: appState.assignments.filter((item) => item.facultyId === faculty.id).length,
+      pendingReviews: appState.assignmentSubmissions.filter((submission) =>
+        facultyAssignmentIds.has(submission.assignmentId) && submission.status !== 'Reviewed'
+      ).length,
       attendanceRate: assignedCourses.length
         ? Math.round(assignedCourses.reduce((sum, course) => sum + course.attendance, 0) / assignedCourses.length)
         : 0
     },
     courses: assignedCourses,
-    assignments: appState.assignments.filter((entry) => entry.facultyId === faculty.id),
+    assignments: facultyAssignments.map((entry) => ({
+      ...entry,
+      course: getCourse(entry.courseId)
+    })),
     announcements: noticesForRole('faculty').slice(0, 3),
-    timetable: appState.timetable.slice(0, 4)
+    timetable: appState.timetable
+      .filter((entry) => entry.facultyId === faculty.id)
+      .map((entry) => ({ ...entry, course: getCourse(entry.courseId) }))
   };
 }
 
@@ -487,6 +497,7 @@ app.use(cors({
     if (!origin || origin === CLIENT_URL || (!isProduction && isLocalDevelopmentOrigin)) return callback(null, true);
     return callback(new Error('Origin is not allowed by the CampusPulse API.'));
   },
+  methods: CORS_METHODS,
   credentials: true
 }));
 app.use('/uploads/lost-found', express.static(LOST_FOUND_UPLOADS, {
@@ -502,10 +513,6 @@ app.use('/uploads/food', express.static(FOOD_UPLOADS, {
   immutable: true,
   maxAge: '1y',
   setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff')
-}));
-app.use('/api/food/payments/webhook', express.raw({
-  type: 'application/json',
-  limit: '64kb'
 }));
 app.use(express.json({ limit: '1mb' }));
 app.use((req, res, next) => {
@@ -523,6 +530,7 @@ const io = new SocketIOServer(httpServer, {
       if (!origin || origin === CLIENT_URL || (!isProduction && isLocalDevelopmentOrigin)) return callback(null, true);
       return callback(new Error('Origin is not allowed by the CampusPulse API.'));
     },
+    methods: CORS_METHODS,
     credentials: true
   }
 });
@@ -655,7 +663,15 @@ app.post('/api/auth/register', asyncHandler(async (req, res) => {
   };
 
   appState.users.push(newUser);
-  await persistItem('users', newUser);
+  try {
+    await persistItem('users', newUser);
+  } catch (error) {
+    appState.users = appState.users.filter((user) => user.id !== newUser.id);
+    if (error?.code === 11000) {
+      return res.status(409).json({ message: 'User already exists with this email.' });
+    }
+    throw error;
+  }
   const token = createToken(newUser);
 
   return res.status(201).json({
@@ -978,12 +994,84 @@ app.get('/api/assignments', requireAuth, (req, res) => {
 
   const data = filtered.map((assignment) => ({
     ...assignment,
+    course: getCourse(assignment.courseId),
     ...(user.role === 'student'
       ? { submission: getAssignmentSubmission(assignment.id, user.id) }
       : {})
   }));
   res.json({ data });
 });
+
+app.post('/api/assignments', requireAuth, requireRole('faculty'), asyncHandler(async (req, res) => {
+  const parsed = parseAssignmentInput(req.body);
+  if (parsed.error) return res.status(400).json({ message: parsed.error });
+
+  const course = getCourse(parsed.value.courseId);
+  if (!course || course.facultyId !== req.user.id) {
+    return res.status(403).json({ message: 'You may only create assignments for your assigned courses.' });
+  }
+
+  const assignment = {
+    id: uuidv4(),
+    ...parsed.value,
+    facultyId: req.user.id,
+    createdAt: new Date().toISOString()
+  };
+  await persistItem('assignments', assignment);
+  appState.assignments.unshift(assignment);
+  return res.status(201).json({ message: 'Assignment created.', assignment: { ...assignment, course } });
+}));
+
+app.get('/api/assignments/:id/submissions', requireAuth, requireRole('faculty'), (req, res) => {
+  const assignment = appState.assignments.find((item) =>
+    item.id === req.params.id && item.facultyId === req.user.id
+  );
+  if (!assignment) return res.status(404).json({ message: 'Assignment not found.' });
+
+  const submissions = appState.assignmentSubmissions
+    .filter((submission) => submission.assignmentId === assignment.id)
+    .map((submission) => {
+      const student = findUserById(submission.studentId);
+      return {
+        ...submission,
+        student: student ? {
+          id: student.id,
+          name: student.name,
+          studentId: student.studentId || null
+        } : null
+      };
+    });
+  return res.json({ data: submissions });
+});
+
+app.patch('/api/assignments/:id/submissions/:submissionId/review', requireAuth, requireRole('faculty'), asyncHandler(async (req, res) => {
+  const assignment = appState.assignments.find((item) =>
+    item.id === req.params.id && item.facultyId === req.user.id
+  );
+  if (!assignment) return res.status(404).json({ message: 'Assignment not found.' });
+
+  const submission = appState.assignmentSubmissions.find((item) =>
+    item.id === req.params.submissionId && item.assignmentId === assignment.id
+  );
+  if (!submission) return res.status(404).json({ message: 'Submission not found.' });
+
+  const parsed = parseAssignmentReview(req.body, Number(assignment.maxMarks) || 100);
+  if (parsed.error) return res.status(400).json({ message: parsed.error });
+  const previousSubmission = { ...submission };
+  Object.assign(submission, {
+    ...parsed.value,
+    status: 'Reviewed',
+    reviewedBy: req.user.id,
+    reviewedAt: new Date().toISOString()
+  });
+  try {
+    await persistItem('assignmentSubmissions', submission);
+  } catch (error) {
+    Object.assign(submission, previousSubmission);
+    throw error;
+  }
+  return res.json({ message: 'Submission reviewed.', data: submission });
+}));
 
 app.post('/api/assignments/:id/submit', requireAuth, requireRole('student'), asyncHandler(async (req, res) => {
   const assignment = appState.assignments.find((item) => item.id === req.params.id);
@@ -1154,7 +1242,9 @@ app.post('/api/attendance/sessions', requireAuth, requireRole('faculty'), asyncH
   if (!courseId || !room) {
     return res.status(400).json({ message: 'Course and room are required.' });
   }
-  const authorizedCourse = appState.courses.some((course) => course.id === courseId && (!course.facultyId || course.facultyId === req.user.id));
+  const authorizedCourse = appState.courses.some((course) =>
+    course.id === courseId && isFacultyAssignedToCourse(course, req.user.id)
+  );
   if (!authorizedCourse) return res.status(403).json({ message: 'You are not assigned to this course.' });
 
   const code = generateAttendanceCode();
@@ -1288,7 +1378,9 @@ app.post('/api/chat', requireAuth, asyncHandler(async (req, res) => {
       .map((entry) => ({ ...entry, courseName: getCourse(entry.courseId)?.name })),
     notices: noticesForRole(user.role === 'student' ? 'students' : user.role).slice(0, 12),
     assignments: appState.assignments.filter((item) =>
-      user.role !== 'student' || (user.enrolledCourseIds || []).includes(item.courseId)
+      user.role === 'admin' ||
+      (user.role === 'student' && (user.enrolledCourseIds || []).includes(item.courseId)) ||
+      (user.role === 'faculty' && item.facultyId === user.id)
     ),
     attendance: user.role === 'student' ? getStudentAttendance(user.id) : null,
     events: appState.events

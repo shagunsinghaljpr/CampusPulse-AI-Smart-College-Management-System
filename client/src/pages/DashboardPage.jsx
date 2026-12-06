@@ -36,15 +36,13 @@ import {
   X
 } from 'lucide-react';
 import { Link, NavLink } from 'react-router-dom';
-import axios from 'axios';
+import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Area, AreaChart } from 'recharts';
 import { fadeUp, staggerChildren, easing } from '../animations';
 import AnimatedNumber from '../components/AnimatedNumber';
 import CircularProgress from '../components/CircularProgress';
 import TiltCard from '../components/TiltCard';
-
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
 export default function DashboardPage() {
   const { user, logout, token } = useAuth();
@@ -62,7 +60,7 @@ export default function DashboardPage() {
     let active = true;
     const loadDashboard = async () => {
       try {
-        const response = await axios.get(`${API_BASE}/dashboard/${user.role}`, {
+        const response = await api.get(`/dashboard/${user.role}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (active) {
@@ -202,10 +200,10 @@ export default function DashboardPage() {
       <aside className="sidebar glass-panel" id="dashboard-sidebar">
         <div className="sidebar-brand">
           <Link to="/" className="brand-wrap">
-            <div className="brand-mark">CP</div>
+            <div className="brand-mark" aria-hidden="true">CP</div>
             {!sidebarCollapsed && (
               <div className="brand-text">
-                <span className="brand-title">CampusPulse</span>
+                <span className="brand-title">CampusPulse AI</span>
                 <span className="brand-tag">AI Platform</span>
               </div>
             )}

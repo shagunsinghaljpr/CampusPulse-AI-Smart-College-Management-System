@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, ReceiptText } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import axios from 'axios';
-
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+import { api } from '../api';
 
 function formatAmount(amountPaise) {
   return new Intl.NumberFormat('en-IN', {
@@ -20,7 +18,7 @@ export default function DemoPaymentSummary({ token }) {
   useEffect(() => {
     if (!token) return undefined;
     const controller = new AbortController();
-    axios.get(`${API_BASE}/demo-payments`, {
+    api.get('/demo-payments', {
       headers: { Authorization: `Bearer ${token}` },
       signal: controller.signal
     }).then(({ data: response }) => {

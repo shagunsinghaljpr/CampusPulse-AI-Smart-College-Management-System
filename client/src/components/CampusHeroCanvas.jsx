@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { useEffect, useMemo } from 'react';
+import { Canvas, useThree } from '@react-three/fiber';
 import { Center, Float, useGLTF } from '@react-three/drei';
 import graduationCapUrl from '../assets/models/graduation/graduation-cap.glb';
 import openBookUrl from '../assets/models/education/open-book.glb';
@@ -18,14 +18,26 @@ function FloatingModel({ source, position, scale, rotation, speed = 1.4 }) {
   );
 }
 
-export default function CampusHeroCanvas() {
+function ContextLossHandler({ onWebGLUnavailable }) {
+  const { gl } = useThree();
+
+  useEffect(() => {
+    const canvas = gl.domElement;
+    canvas.addEventListener('webglcontextlost', onWebGLUnavailable);
+    return () => canvas.removeEventListener('webglcontextlost', onWebGLUnavailable);
+  }, [gl, onWebGLUnavailable]);
+
+  return null;
+}
+
+export default function CampusHeroCanvas({ onWebGLUnavailable }) {
   return (
     <Canvas
       camera={{ position: [0, 0, 5.6], fov: 40 }}
       dpr={[1, 1.35]}
       gl={{ alpha: true, antialias: true, powerPreference: 'low-power' }}
-      fallback={<div className="campus-scene-canvas-fallback">Campus learning, in motion</div>}
     >
+      <ContextLossHandler onWebGLUnavailable={onWebGLUnavailable} />
       <ambientLight intensity={1.15} />
       <directionalLight position={[3, 4, 5]} intensity={2.2} />
       <pointLight position={[-3, 1, 2]} intensity={1.3} color="#5794FF" />

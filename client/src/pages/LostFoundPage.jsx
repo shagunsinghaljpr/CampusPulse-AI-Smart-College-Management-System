@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
-import axios from 'axios';
+import { api, getApiAssetUrl } from '../api';
 import {
   AlertCircle,
   CheckCircle2,
@@ -19,8 +19,6 @@ import CampusAppFrame from '../components/CampusAppFrame';
 import Toast from '../components/Toast';
 import { fadeUp, staggerChildren } from '../animations';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
-
 export default function LostFoundPage() {
   const { token } = useAuth();
   const [items, setItems] = useState([]);
@@ -39,8 +37,8 @@ export default function LostFoundPage() {
   const [imagePreview, setImagePreview] = useState('');
 
   useEffect(() => {
-    axios
-      .get(`${API_BASE}/lost-found`)
+    api
+      .get('/lost-found')
       .then((response) => setItems(response.data.data))
       .catch(() => setItems([]));
   }, []);
@@ -90,7 +88,7 @@ export default function LostFoundPage() {
       Object.entries(form).forEach(([key, value]) => payload.append(key, value));
       if (imageFile) payload.append('image', imageFile);
 
-      const response = await axios.post(`${API_BASE}/lost-found`, payload, {
+      const response = await api.post('/lost-found', payload, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setItems((prev) => [response.data.item, ...prev]);
@@ -266,7 +264,7 @@ export default function LostFoundPage() {
                   whileHover={{ y: -3 }}
                 >
                   {item.image && (
-                    <img src={item.image} alt={item.title} className="event-image" />
+                    <img src={getApiAssetUrl(item.image)} alt={item.title} className="event-image" />
                   )}
                   <div className="card-body">
                     <div className="meta-row">

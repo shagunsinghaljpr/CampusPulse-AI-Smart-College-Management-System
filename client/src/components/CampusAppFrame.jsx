@@ -7,7 +7,7 @@ import {
   CalendarRange,
   ChevronDown,
   ClipboardCheck,
-  Download,
+  ClipboardList,
   Gamepad2,
   LayoutDashboard,
   LogOut,
@@ -23,6 +23,7 @@ const primaryLinks = [
   { title: 'Overview', to: '/home', icon: LayoutDashboard },
   { title: 'Timetable', to: '/timetable', icon: CalendarRange },
   { title: 'Attendance', to: '/attendance', icon: ClipboardCheck },
+  { title: 'Assignments', to: '/assignments', icon: ClipboardList, roles: ['faculty'] },
   { title: 'Learning library', to: '/library', icon: BookOpen },
   { title: 'Notices', to: '/notices', icon: BellRing },
   { title: 'Events', to: '/events', icon: CalendarDays },
@@ -49,10 +50,9 @@ export default function CampusAppFrame({ currentPage, children, actions }) {
   const { pathname } = useLocation();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [servicesOpen, setServicesOpen] = useState(false);
-  const [installPrompt, setInstallPrompt] = useState(null);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const navigation = [
-    ...primaryLinks,
+    ...primaryLinks.filter(({ roles }) => !roles || roles.includes(user?.role)),
     ...(user?.role === 'admin' ? [{ title: 'Administration', to: '/admin', icon: Shield }] : [])
   ];
 
@@ -61,17 +61,11 @@ export default function CampusAppFrame({ currentPage, children, actions }) {
   }, [pathname]);
 
   useEffect(() => {
-    const handleInstallPrompt = (event) => {
-      event.preventDefault();
-      setInstallPrompt(event);
-    };
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
-    window.addEventListener('beforeinstallprompt', handleInstallPrompt);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     return () => {
-      window.removeEventListener('beforeinstallprompt', handleInstallPrompt);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
@@ -95,8 +89,8 @@ export default function CampusAppFrame({ currentPage, children, actions }) {
       <button className="app-sidebar-backdrop" type="button" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />
       <aside className="app-sidebar" id="app-sidebar">
         <Link to="/home" className="app-brand">
-          <span className="brand-mark">CP</span>
-          <span><strong>CampusPulse</strong><small>Campus workspace</small></span>
+          <span className="brand-mark" aria-hidden="true">CP</span>
+          <span><strong>CampusPulse AI</strong><small>Campus workspace</small></span>
         </Link>
 
         <div className="app-nav-label">Workspace</div>
@@ -138,14 +132,6 @@ export default function CampusAppFrame({ currentPage, children, actions }) {
           <div className="app-topbar-actions">
             <Link to="/notifications" className="app-icon-button" aria-label="Notifications"><BellRing size={18} /></Link>
             <span className={`app-online${isOnline ? '' : ' offline'}`}><span /> {isOnline ? 'Connected' : 'Offline mode'}</span>
-            {installPrompt && (
-              <button type="button" className="app-install-button" onClick={async () => {
-                await installPrompt.prompt();
-                setInstallPrompt(null);
-              }}>
-                <Download size={15} /><span>Install app</span>
-              </button>
-            )}
             {actions}
           </div>
         </header>

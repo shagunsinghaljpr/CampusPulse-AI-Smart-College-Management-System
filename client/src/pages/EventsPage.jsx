@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useMemo } from 'react';
-import axios from 'axios';
+import { api, getApiAssetUrl } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -18,8 +18,6 @@ import Toast from '../components/Toast';
 import CampusAppFrame from '../components/CampusAppFrame';
 import { fadeUp, staggerChildren } from '../animations';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
-
 export default function EventsPage() {
   const { token } = useAuth();
   const navigate = useNavigate();
@@ -32,7 +30,7 @@ export default function EventsPage() {
   const [selectedCategory, setSelectedCategory] = useState('All');
 
   const loadEvents = useCallback(async () => {
-    const response = await axios.get(`${API_BASE}/events`);
+    const response = await api.get('/events');
     setEvents(response.data.data);
     setError('');
   }, []);
@@ -67,8 +65,8 @@ export default function EventsPage() {
     setPendingEventId(eventId);
     setToast(null);
     try {
-      await axios.post(
-        `${API_BASE}/events/${eventId}/register`,
+      await api.post(
+        `/events/${eventId}/register`,
         {},
         {
           headers: { Authorization: `Bearer ${token}` }
@@ -167,7 +165,7 @@ export default function EventsPage() {
                   transition={{ duration: 0.22 }}
                 >
                   <div className="event-image-wrap">
-                    <img src={event.image} alt={event.title} className="event-image" />
+                    <img src={getApiAssetUrl(event.image)} alt={event.title} className="event-image" />
                     <span className="event-date-badge">
                       <Calendar size={13} /> {new Date(event.date).toLocaleDateString()}
                     </span>

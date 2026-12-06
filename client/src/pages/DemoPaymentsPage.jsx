@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import axios from 'axios';
+import { api } from '../api';
 import { motion } from 'framer-motion';
 import {
   ArrowDownToLine,
@@ -16,7 +16,6 @@ import {
 import CampusAppFrame from '../components/CampusAppFrame';
 import { useAuth } from '../context/AuthContext';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
 const paymentMethods = [
   { id: 'demo_upi', title: 'Demo UPI', description: 'Simulated UPI checkout', icon: Smartphone },
   { id: 'demo_card', title: 'Demo Card', description: 'No card details required', icon: CreditCard },
@@ -136,7 +135,7 @@ function AdminPaymentView({ token }) {
     const params = {};
     if (role) params.role = role;
     if (status) params.status = status;
-    axios.get(`${API_BASE}/demo-payments/admin`, {
+    api.get('/demo-payments/admin', {
       headers: { Authorization: `Bearer ${token}` },
       params,
       signal: controller.signal
@@ -235,7 +234,7 @@ export default function DemoPaymentsPage() {
   useEffect(() => {
     if (user?.role === 'admin') return undefined;
     const controller = new AbortController();
-    axios.get(`${API_BASE}/demo-payments`, {
+    api.get('/demo-payments', {
       headers: { Authorization: `Bearer ${token}` },
       signal: controller.signal
     }).then(({ data: response }) => {
@@ -257,7 +256,7 @@ export default function DemoPaymentsPage() {
     setResult(null);
     setError('');
     try {
-      const response = await axios.post(`${API_BASE}/demo-payments`, {
+      const response = await api.post('/demo-payments', {
         feeId: selectedFee.id,
         method,
         outcome

@@ -1,5 +1,3 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
-
 export function calculateFoodTotals({ items, restaurant, coupon, taxBasisPoints = 500 }) {
   const subtotalPaise = items.reduce((total, item) => {
     if (!Number.isSafeInteger(item.pricePaise) || item.pricePaise < 0 ||
@@ -40,16 +38,4 @@ export function calculateFoodTotals({ items, restaurant, coupon, taxBasisPoints 
   }
 
   return { subtotalPaise, discountPaise, taxPaise, deliveryFeePaise, totalPaise };
-}
-
-export function verifyRazorpaySignature(orderId, paymentId, signature, secret) {
-  if (![orderId, paymentId, signature, secret].every((value) => typeof value === 'string' && value.length > 0)) {
-    return false;
-  }
-
-  const expected = createHmac('sha256', secret)
-    .update(`${orderId}|${paymentId}`)
-    .digest();
-  const supplied = Buffer.from(signature, 'hex');
-  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
 }

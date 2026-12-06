@@ -1,9 +1,9 @@
 import { Router } from 'express';
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
-import { calculateFoodTotals, verifyRazorpaySignature } from '../food-utils.js';
+import { calculateFoodTotals } from '../food-utils.js';
 
 const ORDER_STATUSES = [
   'Order Placed',
@@ -16,7 +16,9 @@ const ORDER_STATUSES = [
 ];
 const MAX_QUANTITY = 20;
 const MAX_CART_ITEMS = 30;
-const MAX_COD_ORDER_PAISE = 500000;
+const DEMO_PAYMENT_METHODS = new Set(['demo_upi', 'demo_card', 'demo_netbanking']);
+const DEMO_PAYMENT_OUTCOMES = new Set(['success', 'failed', 'cancelled']);
+const DEMO_PAYMENT_DELAY_MS = 500;
 
 class FoodRequestError extends Error {
   constructor(status, message) {
@@ -61,17 +63,6 @@ function safeOrder(order) {
   return visible;
 }
 
-function razorpayAuthorization(keyId, keySecret) {
-  return `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`;
-}
-
-function verifyWebhookSignature(body, signature, secret) {
-  if (!Buffer.isBuffer(body) || typeof signature !== 'string' || !secret) return false;
-  const expected = createHmac('sha256', secret).update(body).digest();
-  const supplied = Buffer.from(signature, 'hex');
-  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
-}
-
 export function createFoodRouter({
   requireAuth,
   requireRole,
@@ -85,6 +76,7 @@ export function createFoodRouter({
   foodUploads
 }) {
   const router = Router();
+  const activeCheckouts = new Set();
 
   const find = (collection, id) => appState[collection].find((record) => record.id === id);
 
@@ -171,12 +163,16 @@ export function createFoodRouter({
     replaceInState(appState.foodPayments, payment);
   };
 
-  const updatePaymentState = async (order, payment, status, paymentId = payment.razorpayPaymentId || null) => {
-    const nextOrder = { ...order, paymentStatus: status, updatedAt: new Date().toISOString() };
+  const updatePaymentState = async (order, payment, status) => {
+    const nextOrder = {
+      ...order,
+      paymentStatus: status,
+      ...(status === 'cancelled' ? { status: 'Cancelled' } : {}),
+      updatedAt: new Date().toISOString()
+    };
     const nextPayment = {
       ...payment,
       status,
-      razorpayPaymentId: paymentId,
       updatedAt: new Date().toISOString()
     };
     await persistItem('foodOrders', nextOrder);
@@ -216,38 +212,6 @@ export function createFoodRouter({
     return `/uploads/food/${filename}`;
   };
 
-  router.post('/payments/webhook', asyncHandler(async (req, res) => {
-    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
-    const signature = req.headers['x-razorpay-signature'];
-    if (!webhookSecret) return res.status(503).json({ message: 'Razorpay webhooks are not configured.' });
-    if (!verifyWebhookSignature(req.body, signature, webhookSecret)) {
-      return res.status(401).json({ message: 'Invalid payment webhook signature.' });
-    }
-
-    let event;
-    try {
-      event = JSON.parse(req.body.toString('utf8'));
-    } catch {
-      return res.status(400).json({ message: 'Invalid payment webhook payload.' });
-    }
-
-    const paymentEntity = event.payload?.payment?.entity;
-    if (!['payment.captured', 'payment.failed'].includes(event.event) || !paymentEntity?.order_id) {
-      return res.json({ received: true });
-    }
-    const payment = appState.foodPayments.find((entry) => entry.razorpayOrderId === paymentEntity.order_id);
-    const order = payment && find('foodOrders', payment.orderId);
-    if (!payment || !order || payment.status === 'paid') return res.json({ received: true });
-    if (Number(paymentEntity.amount) !== payment.amountPaise || paymentEntity.currency !== 'INR') {
-      return res.status(400).json({ message: 'Payment amount or currency did not match the order.' });
-    }
-
-    const status = event.event === 'payment.captured' ? 'paid' : 'failed';
-    await updatePaymentState(order, payment, status, paymentEntity.id || null);
-    if (status === 'paid') await clearCart(order.userId);
-    return res.json({ received: true });
-  }));
-
   router.use(requireAuth);
 
   router.get('/categories', (_req, res) => {
@@ -257,8 +221,7 @@ export function createFoodRouter({
   router.get('/config', (_req, res) => {
     res.json({
       data: {
-        razorpayEnabled: Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET),
-        cashOnDeliveryEnabled: process.env.FOOD_COD_ENABLED === 'true',
+        demoPaymentsEnabled: true,
         sampleCatalog: appState.foodItems.some((item) => item.sampleData)
       }
     });
@@ -469,251 +432,166 @@ export function createFoodRouter({
     return res.json({ data: safeOrder(order) });
   });
 
-  router.get('/orders/:orderId/payment', (req, res) => {
-    const order = find('foodOrders', req.params.orderId);
-    if (!order || order.userId !== req.user.id) return res.status(404).json({ message: 'Order not found.' });
-    const payment = appState.foodPayments.find((entry) => entry.orderId === order.id);
-    if (order.status === 'Cancelled' || payment?.provider !== 'razorpay' ||
-        payment.status === 'paid' || !process.env.RAZORPAY_KEY_ID) {
-      return res.status(409).json({ message: 'No pending online payment is available for this order.' });
-    }
-    return res.json({
-      data: {
-        provider: payment.provider,
-        status: payment.status,
-        razorpayOrderId: payment.razorpayOrderId,
-        keyId: process.env.RAZORPAY_KEY_ID
-      }
-    });
-  });
-
   router.post('/orders/:orderId/cancel', asyncHandler(async (req, res) => {
     const order = find('foodOrders', req.params.orderId);
     if (!order || order.userId !== req.user.id) return res.status(404).json({ message: 'Order not found.' });
     if (!['Order Placed', 'Order Confirmed'].includes(order.status) || order.paymentStatus === 'paid') {
       return res.status(409).json({ message: 'This order can no longer be cancelled online. Contact the campus vendor.' });
     }
-    if (order.paymentMethod === 'razorpay') {
-      return res.status(409).json({ message: 'An online payment is still in progress. Contact the campus vendor before cancelling.' });
+    const payment = appState.foodPayments.find((entry) => entry.orderId === order.id);
+    let updated;
+    if (payment?.demoMode === true && payment.status === 'pending') {
+      updated = (await updatePaymentState(order, payment, 'cancelled')).order;
+    } else {
+      updated = { ...order, status: 'Cancelled', updatedAt: new Date().toISOString() };
+      await save('foodOrders', updated);
     }
-    const updated = { ...order, status: 'Cancelled', updatedAt: new Date().toISOString() };
-    await save('foodOrders', updated);
     return res.json({ data: safeOrder(updated) });
   }));
 
   router.post('/orders', asyncHandler(async (req, res) => {
-    const checkoutRequestId = req.get('Idempotency-Key');
-    if (typeof checkoutRequestId !== 'string' || !/^[A-Za-z0-9_-]{16,80}$/.test(checkoutRequestId)) {
-      return res.status(400).json({ message: 'A unique Idempotency-Key is required to place an order safely.' });
+    const userId = req.user.id;
+    if (activeCheckouts.has(userId)) {
+      return res.status(409).json({ message: 'A checkout is already being processed. Please wait for its result.' });
     }
-    const existingOrder = appState.foodOrders.find((order) =>
-      order.userId === req.user.id && order.checkoutRequestId === checkoutRequestId
-    );
-    if (existingOrder) {
-      if (existingOrder.status === 'Cancelled') {
-        return res.status(409).json({ message: 'This checkout was cancelled. Start a new checkout.' });
+    activeCheckouts.add(userId);
+
+    try {
+      const checkoutRequestId = req.get('Idempotency-Key');
+      if (typeof checkoutRequestId !== 'string' || !/^[A-Za-z0-9_-]{16,80}$/.test(checkoutRequestId)) {
+        return res.status(400).json({ message: 'A unique Idempotency-Key is required to place an order safely.' });
       }
-      const payment = appState.foodPayments.find((entry) => entry.orderId === existingOrder.id);
-      return res.json({
-        data: {
-          order: safeOrder(existingOrder),
-          payment: payment ? {
-            provider: payment.provider,
-            status: payment.status,
-            razorpayOrderId: payment.razorpayOrderId,
-            keyId: payment.provider === 'razorpay' ? process.env.RAZORPAY_KEY_ID || null : null
-          } : null
-        }
-      });
-    }
+      const existingOrder = appState.foodOrders.find((order) =>
+        order.userId === userId && order.checkoutRequestId === checkoutRequestId
+      );
+      if (existingOrder) {
+        const payment = appState.foodPayments.find((entry) => entry.orderId === existingOrder.id);
+        return res.json({
+          data: {
+            order: safeOrder(existingOrder),
+            payment: payment ? {
+              method: payment.method || null,
+              status: payment.status,
+              transactionId: payment.transactionId || null,
+              demoMode: payment.demoMode === true
+            } : null
+          }
+        });
+      }
 
-    const cart = getCart(req.user.id);
-    const details = cartDetails(cart);
-    if (!details.items.length || !details.restaurant) {
-      return res.status(400).json({ message: 'Your cart is empty.' });
-    }
-    if (!details.restaurant.isOpen || !details.restaurant.isAvailable) {
-      return res.status(409).json({ message: 'This restaurant is currently closed.' });
-    }
-    if (details.totals.subtotalPaise < details.restaurant.minimumOrderPaise) {
-      return res.status(400).json({
-        message: `This restaurant has a minimum order of ₹${(details.restaurant.minimumOrderPaise / 100).toFixed(2)}.`
-      });
-    }
-    const address = getOwnedAddress(req.user.id, req.body.addressId);
-    if (!address) return res.status(400).json({ message: 'Choose a saved delivery address.' });
-    const instructions = text(req.body.instructions || '', 400, 'Delivery instructions', { optional: true });
-    const paymentMethod = req.body.paymentMethod;
-    if (!['razorpay', 'cod'].includes(paymentMethod)) {
-      return res.status(400).json({ message: 'Choose Razorpay or an enabled cash-on-delivery option.' });
-    }
-    if (paymentMethod === 'cod' && process.env.FOOD_COD_ENABLED !== 'true') {
-      return res.status(409).json({ message: 'Cash on delivery is not enabled by the campus administrator.' });
-    }
-    if (paymentMethod === 'cod' && details.totals.totalPaise > MAX_COD_ORDER_PAISE) {
-      return res.status(400).json({ message: 'This order is above the cash-on-delivery limit.' });
-    }
-    if (paymentMethod === 'razorpay' &&
-        (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET)) {
-      return res.status(503).json({ message: 'Online payments are not configured. Add Razorpay test credentials on the server.' });
-    }
+      const paymentMethod = req.body.paymentMethod;
+      const outcome = req.body.demoOutcome;
+      if (!DEMO_PAYMENT_METHODS.has(paymentMethod)) {
+        return res.status(400).json({ message: 'Choose Demo UPI, Demo Card, or Demo Net Banking.' });
+      }
+      if (!DEMO_PAYMENT_OUTCOMES.has(outcome)) {
+        return res.status(400).json({ message: 'Choose a simulated successful, failed, or cancelled outcome.' });
+      }
 
-    const duplicatePendingPayment = appState.foodOrders.find((order) =>
-      order.userId === req.user.id &&
-      order.paymentMethod === 'razorpay' &&
-      order.paymentStatus === 'pending' &&
-      order.status !== 'Cancelled'
-    );
-    if (paymentMethod === 'razorpay' && duplicatePendingPayment) {
-      return res.status(409).json({ message: 'You already have an unpaid order. Finish or cancel it before starting another checkout.' });
-    }
+      const duplicatePendingPayment = appState.foodOrders.find((order) =>
+        order.userId === userId &&
+        order.paymentStatus === 'pending' &&
+        order.status !== 'Cancelled'
+      );
+      if (duplicatePendingPayment) {
+        return res.status(409).json({ message: 'You already have a payment being processed. Wait for it to finish or cancel that order.' });
+      }
 
-    const orderId = uuidv4();
-    const orderNumber = `CP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${randomUUID().slice(0, 8).toUpperCase()}`;
-    let gatewayOrder = null;
-    if (paymentMethod === 'razorpay') {
-      const response = await fetch('https://api.razorpay.com/v1/orders', {
-        method: 'POST',
-        headers: {
-          Authorization: razorpayAuthorization(process.env.RAZORPAY_KEY_ID, process.env.RAZORPAY_KEY_SECRET),
-          'Content-Type': 'application/json'
+      const cart = getCart(userId);
+      const details = cartDetails(cart);
+      if (!details.items.length || !details.restaurant) {
+        return res.status(400).json({ message: 'Your cart is empty.' });
+      }
+      if (!details.restaurant.isOpen || !details.restaurant.isAvailable) {
+        return res.status(409).json({ message: 'This restaurant is currently closed.' });
+      }
+      if (details.totals.subtotalPaise < details.restaurant.minimumOrderPaise) {
+        return res.status(400).json({
+          message: `This restaurant has a minimum order of ₹${(details.restaurant.minimumOrderPaise / 100).toFixed(2)}.`
+        });
+      }
+      const address = getOwnedAddress(userId, req.body.addressId);
+      if (!address) return res.status(400).json({ message: 'Choose a saved delivery address.' });
+      const instructions = text(req.body.instructions || '', 400, 'Delivery instructions', { optional: true });
+
+      const orderId = uuidv4();
+      const orderNumber = `CP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${randomUUID().slice(0, 8).toUpperCase()}`;
+      const transactionId = `DEMO-FOOD-${randomUUID().toUpperCase()}`;
+      const now = new Date().toISOString();
+      const order = {
+        id: orderId,
+        userId,
+        orderNumber,
+        checkoutRequestId,
+        restaurantId: details.restaurant.id,
+        restaurantName: details.restaurant.name,
+        items: details.items.map((item) => ({
+          foodItemId: item.id,
+          name: item.name,
+          image: item.image,
+          pricePaise: item.pricePaise,
+          quantity: item.quantity
+        })),
+        address: {
+          name: address.name,
+          phone: address.phone,
+          addressLine1: address.addressLine1,
+          addressLine2: address.addressLine2,
+          city: address.city,
+          state: address.state,
+          postalCode: address.postalCode,
+          label: address.label
         },
-        body: JSON.stringify({
-          amount: details.totals.totalPaise,
-          currency: 'INR',
-          receipt: orderNumber,
-          notes: { campusPulseOrderId: orderId }
-        })
-      });
-      if (!response.ok) {
-        console.error('Razorpay order creation failed with HTTP status', response.status);
-        return res.status(502).json({ message: 'The payment provider could not start checkout. No order was placed.' });
-      }
-      gatewayOrder = await response.json();
-      if (gatewayOrder.amount !== details.totals.totalPaise || gatewayOrder.currency !== 'INR' || !gatewayOrder.id) {
-        return res.status(502).json({ message: 'The payment provider returned an invalid order. Please try again.' });
-      }
-    }
+        instructions,
+        couponCode: details.coupon?.code || null,
+        ...details.totals,
+        paymentMethod,
+        paymentStatus: 'pending',
+        transactionId,
+        demoMode: true,
+        status: 'Order Placed',
+        estimatedDeliveryMinutes: details.restaurant.deliveryMinutes,
+        createdAt: now,
+        updatedAt: now
+      };
+      const payment = {
+        id: uuidv4(),
+        orderId,
+        userId,
+        method: paymentMethod,
+        status: 'pending',
+        amountPaise: details.totals.totalPaise,
+        transactionId,
+        demoMode: true,
+        createdAt: now,
+        updatedAt: now
+      };
 
-    const now = new Date().toISOString();
-    const order = {
-      id: orderId,
-      userId: req.user.id,
-      orderNumber,
-      checkoutRequestId,
-      restaurantId: details.restaurant.id,
-      restaurantName: details.restaurant.name,
-      items: details.items.map((item) => ({
-        foodItemId: item.id,
-        name: item.name,
-        image: item.image,
-        pricePaise: item.pricePaise,
-        quantity: item.quantity
-      })),
-      address: {
-        name: address.name,
-        phone: address.phone,
-        addressLine1: address.addressLine1,
-        addressLine2: address.addressLine2,
-        city: address.city,
-        state: address.state,
-        postalCode: address.postalCode,
-        label: address.label
-      },
-      instructions,
-      couponCode: details.coupon?.code || null,
-      ...details.totals,
-      paymentMethod,
-      paymentStatus: 'pending',
-      status: 'Order Placed',
-      estimatedDeliveryMinutes: details.restaurant.deliveryMinutes,
-      createdAt: now,
-      updatedAt: now
-    };
-    const payment = {
-      id: uuidv4(),
-      orderId,
-      userId: req.user.id,
-      provider: paymentMethod,
-      status: 'pending',
-      amountPaise: details.totals.totalPaise,
-      ...(gatewayOrder?.id ? { razorpayOrderId: gatewayOrder.id } : {}),
-      createdAt: now,
-      updatedAt: now
-    };
-    await persistOrderAndPayment(order, payment);
-    if (paymentMethod === 'cod') await clearCart(req.user.id);
+      await persistOrderAndPayment(order, payment);
+      await new Promise((resolve) => setTimeout(resolve, DEMO_PAYMENT_DELAY_MS));
+      const paymentStatus = outcome === 'success' ? 'paid' : outcome;
+      const updated = await updatePaymentState(order, payment, paymentStatus);
+      if (paymentStatus === 'paid') await clearCart(userId);
 
-    return res.status(201).json({
-      data: {
-        order: safeOrder(order),
-        payment: {
-          provider: payment.provider,
-          status: payment.status,
-          razorpayOrderId: payment.razorpayOrderId,
-          keyId: paymentMethod === 'razorpay' ? process.env.RAZORPAY_KEY_ID : null
+      return res.status(201).json({
+        data: {
+          order: safeOrder(updated.order),
+          payment: {
+            method: updated.payment.method,
+            status: updated.payment.status,
+            transactionId: updated.payment.transactionId,
+            demoMode: updated.payment.demoMode
+          }
         }
-      }
-    });
-  }));
-
-  router.post('/payments/verify', asyncHandler(async (req, res) => {
-    const orderId = text(req.body.orderId, 120, 'Order');
-    const razorpayOrderId = text(req.body.razorpay_order_id, 120, 'Razorpay order');
-    const razorpayPaymentId = text(req.body.razorpay_payment_id, 120, 'Razorpay payment');
-    const signature = text(req.body.razorpay_signature, 256, 'Payment signature');
-    const order = find('foodOrders', orderId);
-    if (!order || order.userId !== req.user.id) return res.status(404).json({ message: 'Order not found.' });
-    if (order.status === 'Cancelled') return res.status(409).json({ message: 'This order was cancelled.' });
-    const payment = appState.foodPayments.find((entry) => entry.orderId === order.id);
-    if (!payment || payment.provider !== 'razorpay' || payment.razorpayOrderId !== razorpayOrderId) {
-      return res.status(400).json({ message: 'Payment does not match this order.' });
-    }
-    if (payment.status === 'paid') {
-      if (payment.razorpayPaymentId !== razorpayPaymentId) {
-        return res.status(409).json({ message: 'This order has already been paid with a different payment.' });
-      }
-      return res.json({ data: { order: safeOrder(order), paymentStatus: 'paid' } });
-    }
-    if (!process.env.RAZORPAY_KEY_SECRET ||
-        !verifyRazorpaySignature(razorpayOrderId, razorpayPaymentId, signature, process.env.RAZORPAY_KEY_SECRET)) {
-      return res.status(400).json({ message: 'Payment verification failed. The order has not been marked paid.' });
-    }
-
-    const response = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpayPaymentId)}`, {
-      headers: {
-        Authorization: razorpayAuthorization(process.env.RAZORPAY_KEY_ID, process.env.RAZORPAY_KEY_SECRET)
-      }
-    });
-    if (!response.ok) {
-      console.error('Razorpay payment lookup failed with HTTP status', response.status);
-      return res.status(502).json({ message: 'Could not verify the payment with the provider. The order remains unpaid.' });
-    }
-    const verifiedPayment = await response.json();
-    if (verifiedPayment.order_id !== payment.razorpayOrderId ||
-        verifiedPayment.amount !== payment.amountPaise ||
-        verifiedPayment.currency !== 'INR') {
-      return res.status(400).json({ message: 'The provider payment details do not match this order.' });
-    }
-    if (verifiedPayment.status !== 'captured') {
-      const paymentStatus = verifiedPayment.status === 'authorized' ? 'authorized' : 'failed';
-      if (paymentStatus !== payment.status) await updatePaymentState(order, payment, paymentStatus, razorpayPaymentId);
-      return res.status(409).json({
-        message: paymentStatus === 'authorized'
-          ? 'Payment is authorized but not captured yet. The order is not marked paid.'
-          : 'Payment was not captured. The order is not marked paid.',
-        paymentStatus
       });
+    } finally {
+      activeCheckouts.delete(userId);
     }
-
-    const updated = await updatePaymentState(order, payment, 'paid', razorpayPaymentId);
-    await clearCart(req.user.id);
-    return res.json({ data: { order: safeOrder(updated.order), paymentStatus: 'paid' } });
   }));
 
   router.get('/admin/analytics', requireRole('admin'), (_req, res) => {
     const delivered = appState.foodOrders.filter((order) =>
-      order.status === 'Delivered' && (order.paymentStatus === 'paid' || order.paymentMethod === 'cod')
+      order.status === 'Delivered' && order.paymentStatus === 'paid' && order.demoMode === true
     );
     const popular = new Map();
     for (const order of appState.foodOrders) {
@@ -729,7 +607,8 @@ export function createFoodRouter({
         deliveredOrders: delivered.length,
         grossSalesPaise: delivered.reduce((total, order) => total + order.totalPaise, 0),
         pendingOrders: appState.foodOrders.filter((order) =>
-          !['Delivered', 'Cancelled'].includes(order.status)
+          order.paymentStatus === 'pending' ||
+          (order.paymentStatus === 'paid' && !['Delivered', 'Cancelled'].includes(order.status))
         ).length,
         popularItems: [...popular.values()].sort((a, b) => b.quantity - a.quantity).slice(0, 5)
       }
@@ -757,20 +636,18 @@ export function createFoodRouter({
       return res.status(409).json({ message: 'Order status cannot move backwards.' });
     }
     if (status === 'Cancelled' && order.paymentStatus === 'paid') {
-      return res.status(409).json({ message: 'Refund a paid order through Razorpay before cancelling it.' });
+      return res.status(409).json({ message: 'A successful demo order cannot be cancelled online.' });
     }
-    if (order.paymentMethod === 'razorpay' && order.paymentStatus !== 'paid' && status !== 'Cancelled') {
-      return res.status(409).json({ message: 'Online payment must be verified before an order can be advanced.' });
+    if (status !== 'Cancelled' && order.paymentStatus !== 'paid') {
+      return res.status(409).json({ message: 'A successful demo payment is required before an order can be advanced.' });
     }
-    if (order.paymentMethod === 'razorpay' && order.paymentStatus !== 'paid' && status === 'Cancelled') {
-      return res.status(409).json({ message: 'An online payment is still in progress. Resolve it with the customer before cancelling.' });
+    const payment = appState.foodPayments.find((entry) => entry.orderId === order.id);
+    if (status === 'Cancelled' && payment?.demoMode === true && payment.status === 'pending') {
+      await updatePaymentState(order, payment, 'cancelled');
+      return res.json({ data: safeOrder(find('foodOrders', order.id)) });
     }
     const updated = { ...order, status, updatedAt: new Date().toISOString() };
     await save('foodOrders', updated);
-    if (status === 'Delivered' && order.paymentMethod === 'cod') {
-      const payment = appState.foodPayments.find((entry) => entry.orderId === order.id);
-      if (payment && payment.status !== 'paid') await updatePaymentState(updated, payment, 'paid');
-    }
     return res.json({ data: safeOrder(updated) });
   }));
 

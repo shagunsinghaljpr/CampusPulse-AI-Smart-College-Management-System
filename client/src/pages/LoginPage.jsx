@@ -25,7 +25,7 @@ export default function LoginPage() {
 
   const [form, setForm] = useState(
     isDemoMode
-      ? { email: 'shagunsinghal.pr@gmail.com', password: 'Student@123' }
+      ? { email: 'shagunsinghal.pr@gmail.com', password: '' }
       : { email: '', password: '' }
   );
   const [selectedRole, setSelectedRole] = useState('student');
@@ -38,13 +38,12 @@ export default function LoginPage() {
   const handleRoleSelect = (role) => {
     if (isDemoMode) {
       setSelectedRole(role);
-      if (role === 'student') {
-        setForm({ email: 'shagunsinghal.pr@gmail.com', password: 'Student@123' });
-      } else if (role === 'faculty') {
-        setForm({ email: 'faculty@campuspulse.edu', password: 'Faculty@123' });
-      } else if (role === 'admin') {
-        setForm({ email: 'admin@campuspulse.edu', password: 'Admin@123' });
-      }
+      const demoEmails = {
+        student: 'shagunsinghal.pr@gmail.com',
+        faculty: 'faculty@campuspulse.edu',
+        admin: 'admin@campuspulse.edu'
+      };
+      setForm((current) => ({ ...current, email: demoEmails[role] }));
     }
     setError('');
   };
@@ -64,7 +63,12 @@ export default function LoginPage() {
       const redirectTo = requestedPath && requestedPath !== '/dashboard' ? requestedPath : '/home';
       navigate(redirectTo, { replace: true });
     } catch (err) {
-      setError(err.response?.data?.message || 'Login failed. Please verify credentials.');
+      setError(
+        err.response?.data?.message ||
+        (!err.response
+          ? 'Cannot reach the CampusPulse API. Check the Vercel VITE_API_URL setting and API service status.'
+          : 'Login failed. Please verify your email and password.')
+      );
     } finally {
       setLoading(false);
     }
@@ -98,9 +102,9 @@ export default function LoginPage() {
         {/* Split Screen Side Branding (Editorial) */}
         <div className="auth-brand-side">
           <Link to="/" className="brand-wrap">
-            <div className="brand-mark">CP</div>
+            <div className="brand-mark" aria-hidden="true">CP</div>
             <div className="brand-text">
-              <span className="brand-title">CampusPulse</span>
+              <span className="brand-title">CampusPulse AI</span>
               <span className="brand-tag">AI Platform</span>
             </div>
           </Link>
@@ -197,7 +201,7 @@ export default function LoginPage() {
             <label>
               <div className="label-with-aside">
                 <span>Password</span>
-                {isDemoMode && <span className="aside-hint">Select a role to fill demo credentials</span>}
+                {isDemoMode && <span className="aside-hint">Enter the local demo password manually</span>}
               </div>
               <div className="input-group">
                 <LockKeyhole size={17} />

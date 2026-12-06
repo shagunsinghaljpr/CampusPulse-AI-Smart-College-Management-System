@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import axios from 'axios';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api, getApiAssetUrl } from '../api';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
@@ -21,8 +21,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import CampusAppFrame from '../components/CampusAppFrame';
 import { useAuth } from '../context/AuthContext';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
-const FOOD_API = `${API_BASE}/food`;
+const FOOD_API = '/food';
 const TABS = [
   ['home', 'Home'],
   ['explore', 'Explore food'],
@@ -45,6 +44,19 @@ function formatPrice(paise) {
 
 function getErrorMessage(error, fallback) {
   return error.response?.data?.message || fallback;
+}
+
+function paymentStatusLabel(status) {
+  if (status === 'paid') return 'Successful';
+  return status ? `${status[0].toUpperCase()}${status.slice(1)}` : 'Unknown';
+}
+
+function paymentMethodLabel(method) {
+  return ({
+    demo_upi: 'Demo UPI',
+    demo_card: 'Demo Card',
+    demo_netbanking: 'Demo Net Banking'
+  })[method] || 'Previous payment method';
 }
 
 function FoodTabs({ section, cartCount, isAdmin }) {
@@ -76,7 +88,7 @@ function FoodCard({ item, onAdd, busy }) {
       transition={{ duration: 0.2 }}
     >
       <div className="food-item-image-wrap">
-        <img src={item.image} alt={item.name} loading="lazy" decoding="async" />
+        <img src={getApiAssetUrl(item.image)} alt={item.name} loading="lazy" decoding="async" />
         <span className={`food-diet-badge ${item.diet.toLowerCase().replace(/[^a-z]+/g, '-')}`}>
           {item.diet}
         </span>
@@ -196,7 +208,7 @@ export default function FoodHubPage() {
   const [addresses, setAddresses] = useState([]);
   const [offers, setOffers] = useState([]);
   const [orders, setOrders] = useState([]);
-  const [config, setConfig] = useState({ razorpayEnabled: false, cashOnDeliveryEnabled: false, sampleCatalog: false });
+  const [config, setConfig] = useState({ sampleCatalog: false });
   const [filters, setFilters] = useState({
     q: '',
     category: '',
@@ -209,7 +221,9 @@ export default function FoodHubPage() {
   });
   const [selectedAddressId, setSelectedAddressId] = useState('');
   const [instructions, setInstructions] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('razorpay');
+  const [paymentMethod, setPaymentMethod] = useState('demo_upi');
+  const [demoOutcome, setDemoOutcome] = useState('success');
+  const checkoutRequestIdRef = useRef('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [busyItem, setBusyItem] = useState('');
@@ -223,32 +237,29 @@ export default function FoodHubPage() {
 
   const loadCatalog = useCallback(async () => {
     const [categoryResponse, restaurantResponse, configResponse, offerResponse] = await Promise.all([
-      axios.get(`${FOOD_API}/categories`, authConfig),
-      axios.get(`${FOOD_API}/restaurants`, authConfig),
-      axios.get(`${FOOD_API}/config`, authConfig),
-      axios.get(`${FOOD_API}/offers`, authConfig)
+      api.get(`${FOOD_API}/categories`, authConfig),
+      api.get(`${FOOD_API}/restaurants`, authConfig),
+      api.get(`${FOOD_API}/config`, authConfig),
+      api.get(`${FOOD_API}/offers`, authConfig)
     ]);
     setCategories(categoryResponse.data.data);
     setRestaurants(restaurantResponse.data.data);
     setConfig(configResponse.data.data);
-    setPaymentMethod(configResponse.data.data.razorpayEnabled
-      ? 'razorpay'
-      : configResponse.data.data.cashOnDeliveryEnabled ? 'cod' : 'razorpay');
     setOffers(offerResponse.data.data);
   }, [authConfig]);
 
   const loadCart = useCallback(async () => {
-    const response = await axios.get(`${FOOD_API}/cart`, authConfig);
+    const response = await api.get(`${FOOD_API}/cart`, authConfig);
     setCart(response.data.data);
   }, [authConfig]);
 
   const loadAddresses = useCallback(async () => {
-    const response = await axios.get(`${FOOD_API}/addresses`, authConfig);
+    const response = await api.get(`${FOOD_API}/addresses`, authConfig);
     setAddresses(response.data.data);
   }, [authConfig]);
 
   const loadOrders = useCallback(async () => {
-    const response = await axios.get(`${FOOD_API}/orders`, authConfig);
+    const response = await api.get(`${FOOD_API}/orders`, authConfig);
     setOrders(response.data.data);
   }, [authConfig]);
 
@@ -280,7 +291,7 @@ export default function FoodHubPage() {
       const params = Object.fromEntries(
         Object.entries(filters).filter(([, value]) => value !== '')
       );
-      axios.get(`${FOOD_API}/items`, { ...authConfig, params })
+      api.get(`${FOOD_API}/items`, { ...authConfig, params })
         .then((response) => setMenu(response.data.data))
         .catch((requestError) => setError(getErrorMessage(requestError, 'Food items could not be loaded.')));
     }, 180);
@@ -294,7 +305,7 @@ export default function FoodHubPage() {
     setError('');
     setNotice('');
     try {
-      const response = await axios.post(`${FOOD_API}/cart/items`, {
+      const response = await api.post(`${FOOD_API}/cart/items`, {
         foodItemId: item.id,
         quantity: 1
       }, authConfig);
@@ -310,7 +321,7 @@ export default function FoodHubPage() {
   const updateQuantity = async (item, quantity) => {
     setError('');
     try {
-      const response = await axios.patch(
+      const response = await api.patch(
         `${FOOD_API}/cart/items/${encodeURIComponent(item.id)}`,
         { quantity },
         authConfig
@@ -324,7 +335,7 @@ export default function FoodHubPage() {
   const removeItem = async (item) => {
     setError('');
     try {
-      const response = await axios.delete(
+      const response = await api.delete(
         `${FOOD_API}/cart/items/${encodeURIComponent(item.id)}`,
         authConfig
       );
@@ -338,7 +349,7 @@ export default function FoodHubPage() {
     setError('');
     setNotice('');
     try {
-      const response = await axios.post(`${FOOD_API}/cart/coupon`, { code }, authConfig);
+      const response = await api.post(`${FOOD_API}/cart/coupon`, { code }, authConfig);
       setCart(response.data.data);
       setNotice(`Offer ${code.toUpperCase()} applied.`);
     } catch (requestError) {
@@ -348,7 +359,7 @@ export default function FoodHubPage() {
 
   const removeCoupon = async () => {
     try {
-      const response = await axios.delete(`${FOOD_API}/cart/coupon`, authConfig);
+      const response = await api.delete(`${FOOD_API}/cart/coupon`, authConfig);
       setCart(response.data.data);
       setNotice('Offer removed.');
     } catch (requestError) {
@@ -360,7 +371,7 @@ export default function FoodHubPage() {
     setSaving(true);
     setError('');
     try {
-      const response = await axios.post(`${FOOD_API}/addresses`, payload, authConfig);
+      const response = await api.post(`${FOOD_API}/addresses`, payload, authConfig);
       setAddresses((current) => [...current, response.data.data]);
       setSelectedAddressId(response.data.data.id);
       setNotice('Delivery address saved.');
@@ -374,69 +385,12 @@ export default function FoodHubPage() {
   const deleteAddress = async (address) => {
     setError('');
     try {
-      await axios.delete(`${FOOD_API}/addresses/${encodeURIComponent(address.id)}`, authConfig);
+      await api.delete(`${FOOD_API}/addresses/${encodeURIComponent(address.id)}`, authConfig);
       setAddresses((current) => current.filter((entry) => entry.id !== address.id));
       if (selectedAddressId === address.id) setSelectedAddressId('');
       setNotice('Address removed.');
     } catch (requestError) {
       setError(getErrorMessage(requestError, 'Address could not be removed.'));
-    }
-  };
-
-  const openRazorpay = async (order, payment) => {
-    if (!payment?.razorpayOrderId || !payment?.keyId) {
-      setError('Razorpay checkout details are unavailable. The order remains unpaid.');
-      return;
-    }
-
-    try {
-      if (!window.Razorpay) {
-        await new Promise((resolve, reject) => {
-          const script = document.createElement('script');
-          script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-          script.onload = resolve;
-          script.onerror = () => reject(new Error('Razorpay Checkout could not be loaded.'));
-          document.body.appendChild(script);
-        });
-      }
-      const checkout = new window.Razorpay({
-        key: payment.keyId,
-        amount: order.totalPaise,
-        currency: 'INR',
-        name: 'Campus Food Hub',
-        description: `Order ${order.orderNumber}`,
-        order_id: payment.razorpayOrderId,
-        prefill: { name: user?.name || '', email: user?.email || '' },
-        theme: { color: '#5425A8' },
-        handler: async (result) => {
-          try {
-            const response = await axios.post(`${FOOD_API}/payments/verify`, {
-              orderId: order.id,
-              razorpay_order_id: result.razorpay_order_id,
-              razorpay_payment_id: result.razorpay_payment_id,
-              razorpay_signature: result.razorpay_signature
-            }, authConfig);
-            if (response.data.data.paymentStatus !== 'paid') {
-              setError('Payment is not captured yet. The order has not been marked paid.');
-              return;
-            }
-            setNotice('Payment verified. Your order is confirmed.');
-            await Promise.all([loadCart(), loadOrders()]);
-            navigate('/food-hub/orders');
-          } catch (requestError) {
-            setError(getErrorMessage(requestError, 'Payment could not be verified. The order remains unpaid.'));
-          }
-        },
-        modal: {
-          ondismiss: () => setNotice('Checkout closed. The order remains unpaid until payment is verified.')
-        }
-      });
-      checkout.on('payment.failed', (event) => {
-        setError(event.error?.description || 'Payment failed. Your order has not been marked paid.');
-      });
-      checkout.open();
-    } catch (loadError) {
-      setError(loadError.message || 'Razorpay Checkout could not be loaded.');
     }
   };
 
@@ -446,29 +400,32 @@ export default function FoodHubPage() {
       return;
     }
     if (!window.crypto?.randomUUID) {
-      setError('This browser cannot create a secure checkout request. Update your browser and retry.');
+      setError('This browser cannot create a safe checkout request. Update your browser and retry.');
       return;
     }
+    if (!checkoutRequestIdRef.current) checkoutRequestIdRef.current = window.crypto.randomUUID();
     setSaving(true);
     setError('');
     setNotice('');
     try {
-      const response = await axios.post(`${FOOD_API}/orders`, {
+      const response = await api.post(`${FOOD_API}/orders`, {
         addressId: selectedAddressId,
         instructions,
-        paymentMethod
+        paymentMethod,
+        demoOutcome
       }, {
         ...authConfig,
-        headers: { ...authConfig.headers, 'Idempotency-Key': window.crypto.randomUUID() }
+        headers: { ...authConfig.headers, 'Idempotency-Key': checkoutRequestIdRef.current }
       });
       const { order, payment } = response.data.data;
-      if (paymentMethod === 'cod') {
-        setNotice(`Order ${order.orderNumber} placed. Payment is due at delivery.`);
-        await Promise.all([loadCart(), loadOrders()]);
-        navigate('/food-hub/orders');
-      } else {
-        await openRazorpay(order, payment);
-      }
+      checkoutRequestIdRef.current = '';
+      setNotice(payment.status === 'paid'
+        ? `Demo payment successful. Order ${order.orderNumber} is confirmed. No real money was charged.`
+        : payment.status === 'failed'
+          ? `Demo payment failed for order ${order.orderNumber}. No real money was charged.`
+          : `Demo checkout cancelled for order ${order.orderNumber}. No real money was charged.`);
+      await Promise.all([loadCart(), loadOrders()]);
+      navigate('/food-hub/orders');
     } catch (requestError) {
       setError(getErrorMessage(requestError, 'Checkout could not be started.'));
     } finally {
@@ -476,20 +433,10 @@ export default function FoodHubPage() {
     }
   };
 
-  const continuePayment = async (order) => {
-    setError('');
-    try {
-      const response = await axios.get(`${FOOD_API}/orders/${encodeURIComponent(order.id)}/payment`, authConfig);
-      await openRazorpay(order, response.data.data);
-    } catch (requestError) {
-      setError(getErrorMessage(requestError, 'Payment details could not be loaded.'));
-    }
-  };
-
   const cancelOrder = async (order) => {
     setError('');
     try {
-      await axios.post(`${FOOD_API}/orders/${encodeURIComponent(order.id)}/cancel`, {}, authConfig);
+      await api.post(`${FOOD_API}/orders/${encodeURIComponent(order.id)}/cancel`, {}, authConfig);
       await loadOrders();
       setNotice(`${order.orderNumber} cancelled.`);
     } catch (requestError) {
@@ -508,7 +455,9 @@ export default function FoodHubPage() {
               : section === 'categories' ? 'Explore categories'
                 : 'Campus Food Hub';
 
-  const activeOrders = orders.filter((order) => !['Delivered', 'Cancelled'].includes(order.status));
+  const activeOrders = orders.filter((order) =>
+    !['Delivered', 'Cancelled'].includes(order.status) && order.paymentStatus === 'paid'
+  );
 
   const visibleMenu = menu;
 
@@ -664,7 +613,7 @@ export default function FoodHubPage() {
               <section className="food-restaurant-grid" aria-label="Campus restaurants">
                 {restaurants.map((restaurant) => (
                   <article className="food-restaurant-card" key={restaurant.id}>
-                    <img src={restaurant.image} alt="" loading="lazy" />
+                    <img src={getApiAssetUrl(restaurant.image)} alt="" loading="lazy" />
                     <div className="food-restaurant-copy">
                       <div className="food-item-meta">
                         <span><Star size={14} fill="currentColor" /> {restaurant.rating.toFixed(1)}</span>
@@ -698,7 +647,7 @@ export default function FoodHubPage() {
                   </div>
                   {cart.items.length ? cart.items.map((item) => (
                     <article className="food-cart-line" key={item.id}>
-                      <img src={item.image} alt="" />
+                      <img src={getApiAssetUrl(item.image)} alt="" />
                       <div className="food-cart-line-info">
                         <strong>{item.name}</strong>
                         <span>{formatPrice(item.pricePaise)} each</span>
@@ -758,26 +707,28 @@ export default function FoodHubPage() {
                     <textarea value={instructions} maxLength="400" onChange={(event) => setInstructions(event.target.value)} placeholder="Hostel gate, room, or pickup note (optional)" rows="3" />
                   </label>
                   <fieldset className="food-payment-options">
-                    <legend>Payment method</legend>
-                    {config.razorpayEnabled && (
-                      <label><input type="radio" name="food-payment" value="razorpay" checked={paymentMethod === 'razorpay'} onChange={() => setPaymentMethod('razorpay')} /><WalletCards size={16} /> Razorpay · UPI, cards & more</label>
-                    )}
-                    {config.cashOnDeliveryEnabled && (
-                      <label><input type="radio" name="food-payment" value="cod" checked={paymentMethod === 'cod'} onChange={() => setPaymentMethod('cod')} /><ShoppingBag size={16} /> Cash on delivery</label>
-                    )}
-                    {!config.razorpayEnabled && !config.cashOnDeliveryEnabled && (
-                      <p>Checkout is unavailable until an administrator configures a real payment method.</p>
-                    )}
+                    <legend>Demo payment method</legend>
+                    <label><input type="radio" name="food-payment" value="demo_upi" checked={paymentMethod === 'demo_upi'} onChange={() => setPaymentMethod('demo_upi')} /><WalletCards size={16} /> Demo UPI</label>
+                    <label><input type="radio" name="food-payment" value="demo_card" checked={paymentMethod === 'demo_card'} onChange={() => setPaymentMethod('demo_card')} /><WalletCards size={16} /> Demo Card</label>
+                    <label><input type="radio" name="food-payment" value="demo_netbanking" checked={paymentMethod === 'demo_netbanking'} onChange={() => setPaymentMethod('demo_netbanking')} /><WalletCards size={16} /> Demo Net Banking</label>
                   </fieldset>
+                  <label className="food-form-label">
+                    Simulated result
+                    <select value={demoOutcome} onChange={(event) => setDemoOutcome(event.target.value)}>
+                      <option value="success">Successful</option>
+                      <option value="failed">Failed</option>
+                      <option value="cancelled">Cancelled</option>
+                    </select>
+                  </label>
                   <button
                     className="primary-btn wide food-place-order"
                     type="button"
-                    disabled={saving || !cart.items.length || (!config.razorpayEnabled && !config.cashOnDeliveryEnabled)}
+                    disabled={saving || !cart.items.length}
                     onClick={placeOrder}
                   >
-                    {saving ? 'Starting secure checkout…' : `Continue · ${formatPrice(cart.totals.totalPaise)}`}
+                    {saving ? 'Processing demo payment…' : `Place demo order · ${formatPrice(cart.totals.totalPaise)}`}
                   </button>
-                  <small className="food-payment-note">Totals are recalculated by the server. Online orders are not marked paid until provider verification succeeds.</small>
+                  <small className="food-payment-note">Demo only: no money is collected or transferred. The server recalculates totals and stores the simulated result.</small>
                 </aside>
               </section>
             )}
@@ -803,16 +754,18 @@ export default function FoodHubPage() {
                   <article className="food-order-card panel-card" key={order.id}>
                     <header>
                       <div><span className="eyebrow alt">{order.orderNumber}</span><h2>{order.restaurantName}</h2><p>{new Date(order.createdAt).toLocaleString()}</p></div>
-                      <div className="food-order-price"><strong>{formatPrice(order.totalPaise)}</strong><span>{order.paymentStatus.toUpperCase()}</span></div>
+                      <div className="food-order-price"><strong>{formatPrice(order.totalPaise)}</strong><span>{paymentStatusLabel(order.paymentStatus)}</span></div>
                     </header>
                     <p>{order.items.map((item) => `${item.quantity} × ${item.name}`).join(' · ')}</p>
+                    <p className="food-payment-note">
+                      {order.demoMode ? 'Demo transaction' : 'Historical payment record'}
+                      {' · '}{paymentMethodLabel(order.paymentMethod)}
+                      {order.demoMode && order.transactionId ? ` · ${order.transactionId}` : ''}
+                    </p>
                     <OrderTimeline status={order.status} />
                     <div className="food-order-actions">
                       <span className="food-order-status">{order.status}</span>
-                      {order.paymentMethod === 'razorpay' && order.paymentStatus !== 'paid' && order.status !== 'Cancelled' && (
-                        <button type="button" className="secondary-btn small" onClick={() => continuePayment(order)}>Continue payment</button>
-                      )}
-                      {order.paymentMethod === 'cod' && ['Order Placed', 'Order Confirmed'].includes(order.status) && (
+                      {order.paymentStatus !== 'paid' && ['Order Placed', 'Order Confirmed'].includes(order.status) && (
                         <button type="button" className="secondary-btn small" onClick={() => cancelOrder(order)}>Cancel order</button>
                       )}
                     </div>

@@ -14,14 +14,13 @@ import {
   UserRound,
   Volume2
 } from 'lucide-react';
-import axios from 'axios';
+import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { fadeUp, easing } from '../animations';
 import AiOrb from '../components/AiOrb';
 import CampusAppFrame from '../components/CampusAppFrame';
 import assistantThinkingAnimation from '../assets/lottie/chatbot/ai-assistant.json';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
 const suggestions = [
   'Show my timetable for today',
   'What is my current attendance percentage?',
@@ -71,8 +70,8 @@ export default function ChatbotPage() {
     setAiState('thinking');
 
     try {
-      const response = await axios.post(
-        `${API_BASE}/chat`,
+      const response = await api.post(
+        '/chat',
         {
           query: trimmed,
           history: previousMessages.slice(-8).map((message) => ({

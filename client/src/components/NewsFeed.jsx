@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import axios from 'axios';
+import { api } from '../api';
 import { ArrowUpRight, Globe2, Newspaper, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
 const NEWS_REFRESH_INTERVAL = 10 * 60 * 1000;
 const topics = [
   { id: 'world', label: 'World' },
@@ -33,7 +32,7 @@ export default function NewsFeed({ compact = false }) {
     setLoading(true);
     setError('');
 
-    axios.get(`${API_BASE}/news`, {
+    api.get('/news', {
       params: { topic },
       headers: { Authorization: `Bearer ${token}` },
       signal: controller.signal

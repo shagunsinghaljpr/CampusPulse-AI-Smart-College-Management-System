@@ -1,7 +1,20 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, GraduationCap, Laptop, Sparkles } from 'lucide-react';
 
 const CampusHeroCanvas = lazy(() => import('./CampusHeroCanvas'));
+
+function canCreateWebGL2Context() {
+  try {
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('webgl2');
+    if (!context) return false;
+    context.getExtension('WEBGL_lose_context')?.loseContext();
+    return true;
+  } catch (error) {
+    console.warn('Campus hero 3D is unavailable; using the static scene.', error);
+    return false;
+  }
+}
 
 function SceneFallback() {
   return (
@@ -15,15 +28,33 @@ function SceneFallback() {
   );
 }
 
+class SceneErrorBoundary extends Component {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error) {
+    console.warn('Campus hero 3D failed; using the static scene.', error);
+  }
+
+  render() {
+    return this.state.hasError ? this.props.fallback : this.props.children;
+  }
+}
+
 export default function CampusHeroScene() {
   const stageRef = useRef(null);
   const [canAnimate, setCanAnimate] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
+  const handleWebGLUnavailable = useCallback(() => setCanAnimate(false), []);
 
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const hasCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
-    setCanAnimate(!prefersReducedMotion && !hasCoarsePointer);
+    const shouldAnimate = !prefersReducedMotion && !hasCoarsePointer;
+    setCanAnimate(shouldAnimate && canCreateWebGL2Context());
 
     if (!stageRef.current) return undefined;
     if (!('IntersectionObserver' in window)) {
@@ -48,7 +79,9 @@ export default function CampusHeroScene() {
     >
       {canAnimate && isVisible ? (
         <Suspense fallback={<SceneFallback />}>
-          <CampusHeroCanvas />
+          <SceneErrorBoundary fallback={<SceneFallback />}>
+            <CampusHeroCanvas onWebGLUnavailable={handleWebGLUnavailable} />
+          </SceneErrorBoundary>
         </Suspense>
       ) : (
         <SceneFallback />

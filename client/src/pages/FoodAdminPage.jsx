@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import axios from 'axios';
+import { api } from '../api';
 import {
   ArrowLeft,
   ChartNoAxesColumnIncreasing,
@@ -16,7 +16,7 @@ import { Link } from 'react-router-dom';
 import CampusAppFrame from '../components/CampusAppFrame';
 import { useAuth } from '../context/AuthContext';
 
-const API_BASE = `${import.meta.env.VITE_API_URL || '/api'}/food`;
+const FOOD_API = '/food';
 const STATUS_OPTIONS = [
   'Order Placed',
   'Order Confirmed',
@@ -62,6 +62,19 @@ function errorText(error) {
   return error.response?.data?.message || 'The change could not be saved.';
 }
 
+function paymentStatusLabel(status) {
+  if (status === 'paid') return 'Successful';
+  return status ? `${status[0].toUpperCase()}${status.slice(1)}` : 'Unknown';
+}
+
+function paymentMethodLabel(method) {
+  return ({
+    demo_upi: 'Demo UPI',
+    demo_card: 'Demo Card',
+    demo_netbanking: 'Demo Net Banking'
+  })[method] || 'Previous payment method';
+}
+
 export default function FoodAdminPage() {
   const { token } = useAuth();
   const headers = { Authorization: `Bearer ${token}` };
@@ -94,12 +107,12 @@ export default function FoodAdminPage() {
 
   const loadAdminData = useCallback(async () => {
     const [itemResponse, restaurantResponse, categoryResponse, couponResponse, orderResponse, analyticsResponse] = await Promise.all([
-      axios.get(`${API_BASE}/admin/items`, { headers }),
-      axios.get(`${API_BASE}/admin/restaurants`, { headers }),
-      axios.get(`${API_BASE}/admin/categories`, { headers }),
-      axios.get(`${API_BASE}/admin/coupons`, { headers }),
-      axios.get(`${API_BASE}/admin/orders`, { headers }),
-      axios.get(`${API_BASE}/admin/analytics`, { headers })
+      api.get(`${FOOD_API}/admin/items`, { headers }),
+      api.get(`${FOOD_API}/admin/restaurants`, { headers }),
+      api.get(`${FOOD_API}/admin/categories`, { headers }),
+      api.get(`${FOOD_API}/admin/coupons`, { headers }),
+      api.get(`${FOOD_API}/admin/orders`, { headers }),
+      api.get(`${FOOD_API}/admin/analytics`, { headers })
     ]);
     setItems(itemResponse.data.data);
     setRestaurants(restaurantResponse.data.data);
@@ -133,10 +146,10 @@ export default function FoodAdminPage() {
     if (itemImage) formData.append('image', itemImage);
     try {
       if (editingItemId) {
-        await axios.patch(`${API_BASE}/admin/items/${encodeURIComponent(editingItemId)}`, formData, { headers });
+        await api.patch(`${FOOD_API}/admin/items/${encodeURIComponent(editingItemId)}`, formData, { headers });
         setEditingItemId('');
       } else {
-        await axios.post(`${API_BASE}/admin/items`, formData, { headers });
+        await api.post(`${FOOD_API}/admin/items`, formData, { headers });
       }
       setItemForm(emptyItem);
       setItemImage(null);
@@ -167,7 +180,7 @@ export default function FoodAdminPage() {
 
   const toggleItemAvailability = async (item) => {
     try {
-      await axios.patch(`${API_BASE}/admin/items/${encodeURIComponent(item.id)}`, {
+      await api.patch(`${FOOD_API}/admin/items/${encodeURIComponent(item.id)}`, {
         isAvailable: !item.isAvailable
       }, { headers });
       await refresh(`${item.name} availability updated.`);
@@ -178,7 +191,7 @@ export default function FoodAdminPage() {
 
   const deleteItem = async (item) => {
     try {
-      await axios.delete(`${API_BASE}/admin/items/${encodeURIComponent(item.id)}`, { headers });
+      await api.delete(`${FOOD_API}/admin/items/${encodeURIComponent(item.id)}`, { headers });
       await refresh('Food item removed.');
     } catch (requestError) {
       setError(errorText(requestError));
@@ -191,9 +204,9 @@ export default function FoodAdminPage() {
     setError('');
     try {
       if (editingRestaurantId) {
-        await axios.patch(`${API_BASE}/admin/restaurants/${encodeURIComponent(editingRestaurantId)}`, restaurantForm, { headers });
+        await api.patch(`${FOOD_API}/admin/restaurants/${encodeURIComponent(editingRestaurantId)}`, restaurantForm, { headers });
       } else {
-        await axios.post(`${API_BASE}/admin/restaurants`, restaurantForm, { headers });
+        await api.post(`${FOOD_API}/admin/restaurants`, restaurantForm, { headers });
       }
       setRestaurantForm(emptyRestaurant);
       setEditingRestaurantId('');
@@ -207,7 +220,7 @@ export default function FoodAdminPage() {
 
   const toggleRestaurant = async (restaurant) => {
     try {
-      await axios.patch(`${API_BASE}/admin/restaurants/${encodeURIComponent(restaurant.id)}`, {
+      await api.patch(`${FOOD_API}/admin/restaurants/${encodeURIComponent(restaurant.id)}`, {
         isOpen: !restaurant.isOpen
       }, { headers });
       await refresh(`${restaurant.name} status updated.`);
@@ -233,7 +246,7 @@ export default function FoodAdminPage() {
 
   const deleteRestaurant = async (restaurant) => {
     try {
-      await axios.delete(`${API_BASE}/admin/restaurants/${encodeURIComponent(restaurant.id)}`, { headers });
+      await api.delete(`${FOOD_API}/admin/restaurants/${encodeURIComponent(restaurant.id)}`, { headers });
       await refresh('Restaurant removed.');
     } catch (requestError) {
       setError(errorText(requestError));
@@ -245,7 +258,7 @@ export default function FoodAdminPage() {
     const form = event.currentTarget;
     const formData = new FormData(form);
     try {
-      await axios.post(`${API_BASE}/admin/categories`, { name: formData.get('name') }, { headers });
+      await api.post(`${FOOD_API}/admin/categories`, { name: formData.get('name') }, { headers });
       form.reset();
       await refresh('Category added.');
     } catch (requestError) {
@@ -255,7 +268,7 @@ export default function FoodAdminPage() {
 
   const toggleCategory = async (category) => {
     try {
-      await axios.patch(`${API_BASE}/admin/categories/${encodeURIComponent(category.id)}`, {
+      await api.patch(`${FOOD_API}/admin/categories/${encodeURIComponent(category.id)}`, {
         active: !category.active
       }, { headers });
       await refresh(`${category.name} visibility updated.`);
@@ -268,7 +281,7 @@ export default function FoodAdminPage() {
     const name = String(categoryNames[category.id] ?? category.name).trim();
     if (!name || name === category.name) return;
     try {
-      await axios.patch(`${API_BASE}/admin/categories/${encodeURIComponent(category.id)}`, { name }, { headers });
+      await api.patch(`${FOOD_API}/admin/categories/${encodeURIComponent(category.id)}`, { name }, { headers });
       setCategoryNames((current) => ({ ...current, [category.id]: name }));
       await refresh('Category renamed.');
     } catch (requestError) {
@@ -278,7 +291,7 @@ export default function FoodAdminPage() {
 
   const deleteCategory = async (category) => {
     try {
-      await axios.delete(`${API_BASE}/admin/categories/${encodeURIComponent(category.id)}`, { headers });
+      await api.delete(`${FOOD_API}/admin/categories/${encodeURIComponent(category.id)}`, { headers });
       await refresh('Category removed.');
     } catch (requestError) {
       setError(errorText(requestError));
@@ -290,7 +303,7 @@ export default function FoodAdminPage() {
     setSaving(true);
     setError('');
     try {
-      await axios.post(`${API_BASE}/admin/coupons`, couponForm, { headers });
+      await api.post(`${FOOD_API}/admin/coupons`, couponForm, { headers });
       setCouponForm({
         code: '',
         description: '',
@@ -310,7 +323,7 @@ export default function FoodAdminPage() {
 
   const toggleCoupon = async (coupon) => {
     try {
-      await axios.patch(`${API_BASE}/admin/coupons/${encodeURIComponent(coupon.id)}`, {
+      await api.patch(`${FOOD_API}/admin/coupons/${encodeURIComponent(coupon.id)}`, {
         active: !coupon.active
       }, { headers });
       await refresh(`${coupon.code} status updated.`);
@@ -321,7 +334,7 @@ export default function FoodAdminPage() {
 
   const deleteCoupon = async (coupon) => {
     try {
-      await axios.delete(`${API_BASE}/admin/coupons/${encodeURIComponent(coupon.id)}`, { headers });
+      await api.delete(`${FOOD_API}/admin/coupons/${encodeURIComponent(coupon.id)}`, { headers });
       await refresh('Coupon removed.');
     } catch (requestError) {
       setError(errorText(requestError));
@@ -330,7 +343,7 @@ export default function FoodAdminPage() {
 
   const updateOrder = async (order, status) => {
     try {
-      await axios.patch(`${API_BASE}/admin/orders/${encodeURIComponent(order.id)}/status`, { status }, { headers });
+      await api.patch(`${FOOD_API}/admin/orders/${encodeURIComponent(order.id)}/status`, { status }, { headers });
       await refresh(`${order.orderNumber} updated to ${status}.`);
     } catch (requestError) {
       setError(errorText(requestError));
@@ -362,7 +375,7 @@ export default function FoodAdminPage() {
 
         <section className="food-admin-stats" aria-label="Food sales summary">
           <article><span><ClipboardList size={17} /> Orders</span><strong>{analytics.orders || 0}</strong></article>
-          <article><span><CircleDollarSign size={17} /> Delivered sales</span><strong>{price(analytics.grossSalesPaise || 0)}</strong></article>
+          <article><span><CircleDollarSign size={17} /> Successful demo sales</span><strong>{price(analytics.grossSalesPaise || 0)}</strong></article>
           <article><span><ChartNoAxesColumnIncreasing size={17} /> Pending</span><strong>{analytics.pendingOrders || 0}</strong></article>
         </section>
 
@@ -515,7 +528,10 @@ export default function FoodAdminPage() {
                       <td><strong>{order.orderNumber}</strong><small>{new Date(order.createdAt).toLocaleString()}</small></td>
                       <td>{order.items.map((item) => `${item.quantity} × ${item.name}`).join(', ')}</td>
                       <td>{price(order.totalPaise)}</td>
-                      <td>{order.paymentMethod} · {order.paymentStatus}</td>
+                      <td>
+                        {paymentMethodLabel(order.paymentMethod)} · {paymentStatusLabel(order.paymentStatus)}
+                        {order.demoMode && order.transactionId && <small>Demo · {order.transactionId}</small>}
+                      </td>
                       <td>{order.status}</td>
                       <td><select value={order.status} disabled={['Delivered', 'Cancelled'].includes(order.status)} aria-label={`Update ${order.orderNumber} status`} onChange={(event) => updateOrder(order, event.target.value)}>{STATUS_OPTIONS.map((status) => <option key={status}>{status}</option>)}</select></td>
                     </tr>

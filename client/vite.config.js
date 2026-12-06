@@ -3,15 +3,12 @@ import react from '@vitejs/plugin-react';
 
 import { URL } from 'node:url';
 
-function getVercelApiUrl(env) {
-  const apiUrl = process.env.VITE_API_URL || env.VITE_API_URL || '';
-  if (!process.env.VERCEL && !process.env.VERCEL_ENV) return apiUrl;
-
+function validateProductionApiUrl(apiUrl, source) {
   let parsed;
   try {
     parsed = new URL(apiUrl);
   } catch {
-    throw new Error('VITE_API_URL must be an absolute HTTPS API URL when building on Vercel.');
+    throw new Error(`${source} must be an absolute HTTPS API URL ending in /api.`);
   }
 
   if (
@@ -23,15 +20,41 @@ function getVercelApiUrl(env) {
     parsed.username ||
     parsed.password
   ) {
-    throw new Error('VITE_API_URL on Vercel must be an HTTPS origin ending in /api, with no credentials or query string.');
+    throw new Error(`${source} must be an HTTPS origin ending in /api, with no credentials or query string.`);
   }
   return parsed.toString().replace(/\/$/, '');
 }
 
-export default defineConfig(({ mode }) => {
-  getVercelApiUrl(loadEnv(mode, process.cwd(), ''));
+function getDeploymentApiUrl(env, mode) {
+  const apiUrl = process.env.VITE_API_URL || env.VITE_API_URL || '';
+  if (mode === 'electron') return validateProductionApiUrl(apiUrl, 'VITE_API_URL for the Electron build');
+  if (!process.env.VERCEL && !process.env.VERCEL_ENV) return apiUrl;
+  return validateProductionApiUrl(apiUrl, 'VITE_API_URL on Vercel');
+}
+
+function emitPwaPrecacheManifest() {
   return {
-    plugins: [react()],
+    name: 'campuspulse-pwa-precache-manifest',
+    generateBundle(_options, bundle) {
+      const assets = Object.keys(bundle)
+        .filter((fileName) => fileName.startsWith('assets/') && !fileName.endsWith('.map'))
+        .map((fileName) => `/${fileName}`);
+      this.emitFile({
+        type: 'asset',
+        fileName: 'precache-manifest.json',
+        source: JSON.stringify(assets)
+      });
+    }
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  getDeploymentApiUrl(loadEnv(mode, process.cwd(), ''), mode);
+  return {
+    plugins: [react(), emitPwaPrecacheManifest()],
+    define: {
+      __CAMPUSPULSE_BUILD_ID__: JSON.stringify(Date.now().toString(36))
+    },
     assetsInclude: ['**/*.glb'],
     server: {
       port: 4173,

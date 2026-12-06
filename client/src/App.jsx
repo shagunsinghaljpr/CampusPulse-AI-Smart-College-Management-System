@@ -3,9 +3,11 @@ import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import CampusBackgroundVideo from './components/CampusBackgroundVideo';
+import PwaExperience from './components/PwaExperience';
 
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 const UserHomePage = lazy(() => import('./pages/UserHomePage'));
+const AssignmentsPage = lazy(() => import('./pages/AssignmentsPage'));
 const DemoPaymentsPage = lazy(() => import('./pages/DemoPaymentsPage'));
 const NewsPage = lazy(() => import('./pages/NewsPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
@@ -73,6 +75,7 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <CampusBackgroundVideo />
+      <PwaExperience />
       <a className="skip-link" href="#main-content">Skip to main content</a>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
@@ -163,6 +166,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <AttendancePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/assignments"
+          element={
+            <ProtectedRoute roles={['faculty']}>
+              <AssignmentsPage />
             </ProtectedRoute>
           }
         />

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import axios from 'axios';
+import { api } from '../api';
 import { motion } from 'framer-motion';
 import {
   Activity,
@@ -25,11 +25,11 @@ import DemoPaymentSummary from '../components/DemoPaymentSummary';
 import NewsFeed from '../components/NewsFeed';
 import { useAuth } from '../context/AuthContext';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
 const ATTENDANCE_COLORS = ['#267B78', '#E4E9E8'];
 const shortcuts = [
   { title: 'Timetable', to: '/timetable', icon: CalendarRange },
   { title: 'Attendance', to: '/attendance', icon: ClipboardCheck },
+  { title: 'Assignments', to: '/assignments', icon: BookOpen, roles: ['faculty'] },
   { title: 'Learning library', to: '/library', icon: BookOpen },
   { title: 'Notices', to: '/notices', icon: BellRing },
   { title: 'Events', to: '/events', icon: CalendarDays },
@@ -56,7 +56,7 @@ export default function UserHomePage() {
     let active = true;
     setLoading(true);
 
-    axios.get(`${API_BASE}/dashboard/${user.role}`, {
+    api.get(`/dashboard/${user.role}`, {
       headers: { Authorization: `Bearer ${token}` }
     }).then(({ data: response }) => {
       if (active) {
@@ -123,6 +123,7 @@ export default function UserHomePage() {
   }, [attendancePercentage, data, user]);
 
   const firstName = user?.name?.trim().split(/\s+/)[0] || 'there';
+  const visibleShortcuts = shortcuts.filter(({ roles }) => !roles || roles.includes(user?.role));
 
   const submitAssignment = async (event) => {
     event.preventDefault();
@@ -132,8 +133,8 @@ export default function UserHomePage() {
     setSubmissionFeedback('');
     setSubmissionError(false);
     try {
-      const response = await axios.post(
-        `${API_BASE}/assignments/${submissionAssignment.id}/submit`,
+      const response = await api.post(
+        `/assignments/${submissionAssignment.id}/submit`,
         { text: submissionText },
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -220,10 +221,10 @@ export default function UserHomePage() {
             <article className="app-panel app-shortcuts-panel">
               <div className="app-panel-heading">
                 <div><span className="app-panel-kicker">Quick launch</span><h2>Go to a campus tool</h2></div>
-                <span className="app-shortcut-count">{shortcuts.length} apps</span>
+                <span className="app-shortcut-count">{visibleShortcuts.length} apps</span>
               </div>
               <div className="app-shortcut-grid">
-                {shortcuts.map(({ title, to, icon: Icon }) => (
+                {visibleShortcuts.map(({ title, to, icon: Icon }) => (
                   <Link to={to} key={to} className="app-shortcut">
                     <span><Icon size={18} /></span><strong>{title}</strong><ArrowRight size={14} />
                   </Link>
@@ -265,7 +266,7 @@ export default function UserHomePage() {
                     </div>
                   ) : <p className="app-empty">No coursework has been assigned yet.</p>}
                   {assignmentRows.length > 0 ? (
-                    <div className="app-table-wrap">
+                    <div className="app-table-wrap assignment-table-wrap">
                       <table className="app-data-table">
                         <thead><tr><th>Assignment</th><th>Course</th><th>Due</th><th>Status</th><th>Submission</th></tr></thead>
                         <tbody>
@@ -278,11 +279,11 @@ export default function UserHomePage() {
                             const status = daysRemaining === null ? 'Date pending' : daysRemaining < 0 ? 'Past due' : daysRemaining <= 3 ? 'Due soon' : 'On track';
                             return (
                               <tr key={item.id}>
-                                <td><strong>{item.title}</strong></td>
-                                <td>{item.course?.code || '—'}</td>
-                                <td>{isValidDeadline ? deadline.toLocaleDateString() : 'Not set'}</td>
-                                <td><span className={`app-task-status ${status.toLowerCase().replace(/\s+/g, '-')}`}>{status}</span></td>
-                                <td>
+                                <td data-label="Assignment"><strong>{item.title}</strong></td>
+                                <td data-label="Course">{item.course?.code || '—'}</td>
+                                <td data-label="Due">{isValidDeadline ? deadline.toLocaleDateString() : 'Not set'}</td>
+                                <td data-label="Status"><span className={`app-task-status ${status.toLowerCase().replace(/\s+/g, '-')}`}>{status}</span></td>
+                                <td data-label="Submission">
                                   <button
                                     type="button"
                                     className="app-assignment-action"
@@ -295,6 +296,12 @@ export default function UserHomePage() {
                                   >
                                     {item.submission ? 'Edit' : 'Submit'}
                                   </button>
+                                  {item.submission?.status === 'Reviewed' && (
+                                    <small className="app-review-result">
+                                      Faculty review: {item.submission.marks}/{item.maxMarks || 100}
+                                      {item.submission.feedback ? ` · ${item.submission.feedback}` : ''}
+                                    </small>
+                                  )}
                                 </td>
                               </tr>
                             );
@@ -334,6 +341,37 @@ export default function UserHomePage() {
                       </button>
                     </form>
                   )}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {user?.role === 'faculty' && (
+            <section className="app-panel app-today-panel faculty-overview-panel">
+              <div className="app-panel-heading">
+                <div><span className="app-panel-kicker">Teaching workspace</span><h2>My classes & assignments</h2></div>
+                <Link to="/assignments" className="app-text-link">Manage assignments <ArrowRight size={14} /></Link>
+              </div>
+              <div className="app-today-columns">
+                <div>
+                  <h3><CalendarRange size={16} /> Weekly teaching schedule</h3>
+                  {data.timetable?.length ? data.timetable.map((item) => (
+                    <div className="app-list-row" key={item.id}>
+                      <strong>{item.day}<small>{item.slot}</small></strong>
+                      <span>{item.course?.name || 'Class session'}<small>Room {item.room}</small></span>
+                    </div>
+                  )) : <p className="app-empty">No classes are assigned to your timetable yet.</p>}
+                  <Link to="/timetable" className="app-text-link">Open full timetable <ArrowRight size={14} /></Link>
+                </div>
+                <div>
+                  <h3><BookOpen size={16} /> Coursework</h3>
+                  {data.assignments?.length ? data.assignments.slice(0, 5).map((assignment) => (
+                    <div className="app-list-row" key={assignment.id}>
+                      <strong>{assignment.title}</strong>
+                      <span>{assignment.course?.code || 'Assigned course'}<small>Due {new Date(assignment.deadline).toLocaleDateString()}</small></span>
+                    </div>
+                  )) : <p className="app-empty">No assignments have been created yet.</p>}
+                  <Link to="/assignments" className="app-text-link">Create or review assignments <ArrowRight size={14} /></Link>
                 </div>
               </div>
             </section>

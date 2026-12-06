@@ -6,4 +6,7 @@ client/dist/
 client/.env
 server/.env
 server/uploads/
+client/.env.*.local
+server/.env.*.local
+release/
 npm-debug.log*

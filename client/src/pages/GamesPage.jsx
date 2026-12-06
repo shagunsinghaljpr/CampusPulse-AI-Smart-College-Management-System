@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import CampusAppFrame from '../components/CampusAppFrame';
 import { useAuth } from '../context/AuthContext';
+import { getApiOrigin } from '../api';
 
 const QUIZ = [
   { question: 'What is the primary focus of a computer science degree?', options: ['Computing systems', 'Ancient history', 'Food science', 'Astronomy'], answer: 0 },
@@ -437,7 +438,7 @@ function MultiplayerArena() {
     }
 
     setConnecting(true);
-    const socket = io(window.location.origin, { auth: { token } });
+    const socket = io(getApiOrigin(), { auth: { token } });
     socketRef.current = socket;
     socket.on('connect', () => {
       setConnected(true);

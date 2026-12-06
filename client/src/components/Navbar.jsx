@@ -21,9 +21,9 @@ export default function Navbar({ activePage = '' }) {
   return (
     <header className="topbar container">
       <Link to="/" className="brand-wrap">
-        <div className="brand-mark">CP</div>
+        <div className="brand-mark" aria-hidden="true">CP</div>
         <div className="brand-text">
-          <span className="brand-title">CampusPulse</span>
+          <span className="brand-title">CampusPulse AI</span>
           <span className="brand-tag">AI University Platform</span>
         </div>
       </Link>
@@ -128,7 +128,7 @@ export default function Navbar({ activePage = '' }) {
             >
               <div className="mobile-drawer-header">
                 <div className="brand-wrap">
-                  <div className="brand-mark">CP</div>
+                  <div className="brand-mark" aria-hidden="true">CP</div>
                   <span>CampusPulse AI</span>
                 </div>
                 <button

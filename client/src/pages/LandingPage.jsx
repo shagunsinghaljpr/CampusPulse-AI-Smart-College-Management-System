@@ -487,7 +487,7 @@ export default function LandingPage() {
       <footer className="landing-footer container">
         <div className="footer-top">
           <div className="brand-wrap">
-            <div className="brand-mark">CP</div>
+            <div className="brand-mark" aria-hidden="true">CP</div>
             <div>
               <span className="brand-title">CampusPulse AI</span>
               <p className="footer-motto">Smart University Management & Academic Intelligence System</p>

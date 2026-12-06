@@ -1,5 +1,5 @@
 {
-  "name": "CampusPulse AI — Smart College Management",
+  "name": "CampusPulse AI",
   "short_name": "CampusPulse",
   "description": "Your campus workspace for academics, attendance, events, and student services.",
   "start_url": "/",
@@ -7,13 +7,25 @@
   "display": "standalone",
   "orientation": "any",
   "background_color": "#F3F7F7",
-  "theme_color": "#F8F5EF",
+  "theme_color": "#10152F",
   "icons": [
     {
-      "src": "/app-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "/app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/app-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

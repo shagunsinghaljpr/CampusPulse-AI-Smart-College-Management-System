@@ -1,0 +1,13 @@
+CAMPUSPULSE AI — DEMO PAYMENT RECEIPT
+DEMO MODE – No real money will be deducted.
+
+Transaction ID: DEMO-RECEIPT-TEST
+Fee: Demo semester tuition
+Amount: ₹25,000.00
+Payment method: Demo UPI
+Status: Successful
+Role: student
+Created: 1/12/2026, 4:55:33 pm
+Completed: 1/12/2026, 4:55:33 pm
+
+This receipt confirms a simulated transaction only. It is not proof of a real payment.

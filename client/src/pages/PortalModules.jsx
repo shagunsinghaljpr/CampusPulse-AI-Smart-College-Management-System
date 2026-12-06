@@ -39,7 +39,7 @@ import {
   Users,
   Video
 } from 'lucide-react';
-import axios from 'axios';
+import { api as apiClient, createAuthenticatedApi } from '../api';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -52,11 +52,10 @@ import LectureViewerModal from '../components/LectureViewerModal';
 import Modal from '../components/Modal';
 import CampusAppFrame from '../components/CampusAppFrame';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
 const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 function api(token) {
-  return axios.create({ baseURL: API_BASE, headers: { Authorization: `Bearer ${token}` } });
+  return createAuthenticatedApi(token);
 }
 
 export function ModuleFrame({ eyebrow, title, description, children, activeNav = '' }) {
@@ -100,8 +99,8 @@ export function NoticesPage() {
 
   useEffect(() => {
     const loadNotices = () =>
-      axios
-        .get(`${API_BASE}/announcements`)
+      apiClient
+        .get('/announcements')
         .then(({ data }) => {
           setNotices(data.data);
           setError('');
@@ -2163,7 +2162,7 @@ export function CertificatesPage() {
           <div className="certificate-modal-view">
             <div className="cert-doc-frame">
               <div className="cert-header">
-                <div className="brand-mark">CP</div>
+                <div className="brand-mark" aria-hidden="true">CP</div>
                 <h3>JECRC University</h3>
                 <span>School of Computer Applications · Academic Record</span>
               </div>

@@ -4,7 +4,7 @@ CampusPulse AI is a MERN campus application for students, faculty, and administr
 
 ## Run locally
 
-Requirements: Node.js 20+ and npm. MongoDB is optional for the in-memory demo; configure it for persistent records.
+Requirements: Node.js 20+ and npm for web development. Windows installer builds require Node.js 22+ and Windows. MongoDB is optional for the in-memory demo; configure it for persistent records.
 
 ```powershell
 npm install
@@ -22,7 +22,7 @@ On Windows, double-click `Open CampusPulse.bat` to start whichever local service
 
 - **Frontend:** React 18, React Router 7, Vite 6, Framer Motion, GSAP, Three.js with React Three Fiber/Drei, Recharts, and Lucide icons.
 - **Backend:** Node.js (ES modules), Express 4, Mongoose 8, MongoDB, Socket.IO, JWT authentication, bcrypt password hashing, Multer uploads, Nodemailer, and QRCode generation.
-- **Supporting tools and integrations:** npm, Docker Compose, Vite API proxy, optional Gemini AI, and optional Razorpay Checkout.
+- **Supporting tools and integrations:** npm, Docker Compose, Vite API proxy, and optional Gemini AI.
 - **Languages:** JavaScript (JSX) and CSS.
 
 ## Public deployment with Docker Compose
@@ -65,7 +65,7 @@ Open `http://localhost:4173` for a local check, or point your domain and HTTPS r
   | `attendanceSessions` | Time-limited faculty check-in sessions |
   | `attendanceRecords` | Student attendance results |
   | `assignments` | Course assignments and deadlines |
-  | `assignmentSubmissions` | Student written responses and submission timestamps |
+  | `assignmentSubmissions` | Student written responses, submission timestamps, and faculty reviews |
   | `announcements` | Role-targeted campus notices |
   | `events` | Campus event details and registrations |
   | `complaints` | Student service requests and status |
@@ -82,13 +82,12 @@ Open `http://localhost:4173` for a local check, or point your domain and HTTPS r
   | `foodAddresses` | Per-user delivery addresses |
   | `foodCoupons` | Administrator-managed discounts |
   | `foodOrders` | Server-priced order snapshots and status history |
-  | `foodPayments` | Payment-provider IDs, amounts, and verified payment states |
+  | `foodPayments` | Demo-only Food Hub payment methods, transaction references, amounts, and simulated statuses |
   | `demoPayments` | Fictional student/faculty fee simulations, statuses, and dummy transaction IDs; never real payment credentials |
 - Public student registrations begin with no course enrollments. An administrator assigns course access from the student directory.
 - Use a fresh production database. Do not point a public deployment at a database containing development/demo accounts or personal test data.
 - Set `GEMINI_API_KEY` to a Google AI Studio API key to enable Gemini answers. `GEMINI_MODEL` defaults to `gemini-2.5-flash`. The key stays on the server and is never sent to the browser. The assistant grounds answers in the signed-in user's permitted timetable, courses, attendance, notices, assignments, and public events. Without the key it uses the included campus knowledge/data lookup mode.
 - SMTP credentials are optional. Without them, notification attempts are logged as queued for local development.
-- Food Hub online payments use Razorpay Checkout. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` only in `server/.env` for development or the server environment for deployment. Start with Razorpay test credentials. The key secret never goes to the client. If the keys are absent, online checkout is disabled; cash on delivery is disabled unless `FOOD_COD_ENABLED=true`.
 
 Do not commit `.env` files or expose provider keys in `VITE_*` variables.
 
@@ -103,28 +102,29 @@ These accounts are available only in development mode. Production builds omit th
 | Administrator | `admin@campuspulse.edu` | `Admin@123` |
 
 Public registration accepts student or faculty roles only; administrator access cannot be self-assigned.
+These preset accounts are for local development only. On the deployed Vercel frontend, register a student/faculty account against the production API; use the administrator email and password configured in the API host's `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` settings. Production does not seed these demo accounts.
 
 ## Modules
 
 - Role-specific overview dashboards with 30-second refresh
-- Installable PWA workspace for phones, tablets, laptops, and desktops, with a dark navy-and-violet design system, touch-friendly navigation, safe-area spacing, and an autoplaying campus-video backdrop with visible playback/sound controls, attendance and coursework charts, and assignment tables
+- Installable PWA workspace for phones, tablets, laptops, and desktops, with a dark navy-and-violet design system, touch-friendly navigation, safe-area spacing, a muted, user-controllable campus-video backdrop, attendance and coursework charts, and assignment tables
 - World and India headlines from The Hindu RSS feed, with publisher attribution, images, refresh, and original-story links
 - Student profile, enrolled courses, weekly timetable, class locations, and faculty
 - Attendance history, expiring faculty QR/code sessions, and duplicate/enrollment checks
 - College notices with role-based audiences and administrator/faculty publishing
 - Events and registration
 - Complaint tracking and lost-and-found listings with validated local image uploads
-- Assignment response submission and revision with MongoDB persistence
+- Student assignment submission and revision plus faculty-only assignment creation, course-scoped submission review, marks, and feedback. Marks are entered by faculty, never auto-published by AI.
 - Authenticated live multiplayer quiz rooms with shared questions, timers, and scores
 - Twenty campus and learning games
-- Campus Food Hub with 39 food categories, an INR-priced development sample menu, restaurant and availability controls, authenticated server-persisted carts and addresses, server-calculated order totals, order history/tracking, coupons, administrator management, and optional Razorpay/COD checkout
-- Student/faculty demo fee checkout with fixed fictional server-priced fees, simulated success/failure, private MongoDB-backed transaction history, downloadable text receipts, and admin read-only analytics; it never requests payment credentials and is separate from Food Hub payments
+- Campus Food Hub with 39 food categories, an INR-priced development sample menu, restaurant and availability controls, authenticated server-persisted carts and addresses, server-calculated order totals, order history/tracking, coupons, administrator management, and demo-only payments
+- Student/faculty demo fee checkout and Food Hub checkout use simulated UPI, card, and net banking outcomes. They never collect payment credentials or move money.
 - Campus FAQ assistant with Gemini integration and campus data grounding
 - Administrator workspace with live department enrollment charts, summary tables, an ER relationship diagram, student directory, course enrollment management, notices, and conflict-checked timetable scheduling
 
 The local demo uses an in-memory store if `MONGO_URI` is unset; its data resets when the server restarts. Configure MongoDB to retain changes across restarts. Production requires MongoDB.
 
-The app tries to autoplay the background video with sound. Browsers and mobile operating systems can block audible autoplay until the visitor interacts with the site; in that case, the video starts muted and the on-screen sound button enables audio. A local launcher cannot override browser autoplay permissions.
+The app attempts muted background-video autoplay. Browsers and mobile operating systems may block autoplay entirely; the on-screen play control can resume it, and audio is enabled only after a user action so browser autoplay policies are respected. A local launcher cannot override browser media permissions.
 
 The newsroom fetches The Hindu's World and India RSS feeds through the authenticated API, checks for new headlines every 10 minutes while the page is visible, and provides a manual refresh button. News updates require a server connection; stories open on The Hindu.
 
@@ -138,21 +138,13 @@ Student/faculty transaction history is scoped to the signed-in user. Administrat
 
 The sample restaurants and menu are seeded only in development mode and are clearly labelled as sample data; they are not connected to live campus vendors. Production starts with the category taxonomy but no restaurant/menu records. An administrator must add real vendor details, menu items, and prices before accepting production orders.
 
-The browser sends only item IDs and quantities. The API reloads item prices, availability, restaurant fees, coupon rules, tax, and totals before creating an order. Carts, addresses, order snapshots, and payment state use MongoDB when `MONGO_URI` is configured; without MongoDB, they are temporary development data. Order payments remain pending until the Razorpay signature and provider payment details are verified. No test payment is reported as successful without that verification.
+The browser sends only item IDs, quantities, a demo payment method, and a requested simulated outcome. The API reloads item prices, availability, restaurant fees, coupon rules, tax, and totals before creating the order and demo transaction. The server validates the method and outcome, records a `DEMO-FOOD-…` transaction reference, prevents duplicate in-flight checkouts, and clears the cart only on simulated success. Failed and cancelled attempts remain visible in order history. No card numbers, UPI IDs, bank details, payment credentials, or real transfers are used. The order and payment history remain in MongoDB when `MONGO_URI` is configured; without MongoDB, development data is temporary. Existing order and payment records are retained.
 
-For local Razorpay testing:
-
-1. If `server/.env` does not already exist, copy `server/.env.example` to it; otherwise add the variables below to the existing file without replacing its other settings.
-2. Add Razorpay **test-mode** key ID and secret to `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
-3. Configure a Razorpay test webhook for `payment.captured` and `payment.failed`, pointing to `http://localhost:5001/api/food/payments/webhook`; set its secret in `RAZORPAY_WEBHOOK_SECRET`.
-4. Restart the backend. The Food Hub shows Razorpay only when both server keys are present.
-5. Keep `FOOD_COD_ENABLED=false` unless cash collection is supported operationally.
-
-The existing Docker Compose production path also passes these values from the root `.env` to the API container. Never put Razorpay secrets in client environment variables or commit `.env` files.
+Food Hub checkout is demo-only in local and deployed environments. Select Demo UPI, Demo Card, or Demo Net Banking, then choose a simulated successful, failed, or cancelled result. This setting is only a simulation control and does not represent a bank response or real payment.
 
 ## Tests and deployment notes
 
-Run the focused Food Hub pricing and signature tests with:
+Run the backend configuration, Food Hub, and demo-payment tests with:
 
 ```powershell
 npm test --prefix server
@@ -173,9 +165,9 @@ The API requires MongoDB and validates its production secrets, database URI, fro
 - Set `NODE_ENV=production`.
 - Set `JWT_SECRET` to a unique random value of at least 32 characters.
 - Set `MONGO_URI` to the production MongoDB connection URI, including the `campuspulse` database name and TLS (`mongodb+srv://` or `mongodb://.../?tls=true`).
-- Set `CLIENT_URL` to the Vercel production origin, for example `https://campuspulse.vercel.app` (HTTPS origin only).
+- Set `CLIENT_URL` to the Vercel production origin `https://campus-pulse-ai-smart-college-management-system-9figayfe2.vercel.app` (HTTPS origin only).
 - Optionally set both `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` when the database has no administrator. The initial password must be 12–128 characters.
-- Keep `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` unset, and set `FOOD_COD_ENABLED=false` so deployed checkout remains demo-only. Demo fee payments do not use these variables or perform bank verification.
+- No payment-provider credentials are required. Food Hub and fee checkout stay in demo mode and never perform bank verification.
 
 **Vercel frontend**
 
@@ -183,7 +175,42 @@ The API requires MongoDB and validates its production secrets, database URI, fro
 - Framework Preset: Vite
 - Build Command: `npm run build`
 - Output Directory: `dist`
-- Set `VITE_API_URL` to the Render API HTTPS URL ending in `/api`, for example `https://campuspulse-api.onrender.com/api`.
+- Set the Vercel Production environment variable `VITE_API_URL` to `https://campuspulse-ai-smart-college-management.onrender.com/api`.
 - The Vercel rewrite in `client/vercel.json` sends deep links such as `/payments` to the SPA entry point.
 
-The local Vite and Docker/nginx configurations also serve the SPA entry point for direct routes. The Vercel/Render split has not been deployed publicly; configure the MongoDB provider network allowlist and verify the deployed `/api/health` endpoint before directing users to it. Admin-uploaded Food Hub images require persistent storage on Render; that does not affect demo payment receipts or records.
+The local Vite and Docker/nginx configurations also serve the SPA entry point for direct routes. Set Render's `CLIENT_URL` and Vercel's `VITE_API_URL` to the production values above, then redeploy the affected service so the settings take effect. Admin-uploaded Food Hub images require persistent storage on Render; that does not affect demo payment receipts or records.
+
+## Installable PWA
+
+The production frontend includes a standalone manifest, size-specific CampusPulse icons, an offline navigation page, and a service worker that caches only the application shell and fetched build assets. It does not cache API responses, uploads, authentication tokens, or private user data. Campus data, sign-in, and payments still require a network connection; no sensitive work is queued offline.
+
+For a local production-mode PWA check, build and preview the client:
+
+```powershell
+npm run build --prefix client
+npm run preview --prefix client -- --host 127.0.0.1
+```
+
+Open the preview URL in Chrome or Edge and use the in-app **Install App** button or browser install control. On Android, open the HTTPS deployment in Chrome and choose **Install app** or **Add to Home screen**. On iPhone/iPad, use Safari's **Share → Add to Home Screen** flow. Installation requires HTTPS except on localhost. Each production build versions the service-worker URL and static cache. When a new build is available, the app shows an update prompt; choose **Update now** to activate it and reload the app.
+
+## Windows desktop application
+
+The Electron shell packages the existing Vite build; it does not duplicate the React application or bundle backend credentials. Its local asset server binds only to loopback, supports byte-range video requests, and uses an isolated/sandboxed renderer. The production frontend API URL is a public endpoint, not a secret, and must point to the deployed HTTPS Render API.
+
+The supplied `campus pulse ai logo.jpeg` is copied to `client/public/campuspulse-logo.jpeg` and is the source for the browser brand mark, PWA icons, and Windows icon. The icon generator also works from the public copy in a clone. Regenerate those outputs after replacing the source logo:
+
+```powershell
+npm install
+npm install --prefix client
+npm install --prefix server
+npm run electron:icons
+```
+
+Run the app in development by starting `npm run dev` in one terminal and then `npm run electron:dev` in another. To generate a Windows x64 NSIS installer, set the Render API URL in the current PowerShell session and run:
+
+```powershell
+$env:VITE_API_URL = "https://<your-render-service>.onrender.com/api"
+npm run electron:build
+```
+
+The installer is written to `release/CampusPulse-AI-Setup.exe`. Run it, select an installation folder, and optionally keep the desktop shortcut. The installer is unsigned in this repository; Windows SmartScreen may show a publisher warning until the application is code-signed. To update the desktop app, build and run the new installer; this project does not configure an automatic Electron updater. Uninstall through **Windows Settings → Apps → Installed apps**; application user data is not intentionally deleted by the installer.

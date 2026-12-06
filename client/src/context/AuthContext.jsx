@@ -1,8 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import axios from 'axios';
+import { api } from '../api';
 
 const AuthContext = createContext();
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -20,7 +19,7 @@ export function AuthProvider({ children }) {
       }
 
       try {
-        const response = await axios.get(`${API_BASE}/auth/me`, {
+        const response = await api.get('/auth/me', {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal
         });
@@ -51,7 +50,7 @@ export function AuthProvider({ children }) {
   }, [token]);
 
   const login = async (email, password) => {
-    const response = await axios.post(`${API_BASE}/auth/login`, { email, password });
+    const response = await api.post('/auth/login', { email, password });
     const nextToken = response.data.token;
     localStorage.setItem('campuspulse-token', nextToken);
     setToken(nextToken);
@@ -60,7 +59,7 @@ export function AuthProvider({ children }) {
   };
 
   const register = async (payload) => {
-    const response = await axios.post(`${API_BASE}/auth/register`, payload);
+    const response = await api.post('/auth/register', payload);
     const nextToken = response.data.token;
     localStorage.setItem('campuspulse-token', nextToken);
     setToken(nextToken);

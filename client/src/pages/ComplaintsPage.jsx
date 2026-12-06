@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
-import axios from 'axios';
+import { api } from '../api';
 import {
   AlertCircle,
   CheckCircle2,
@@ -18,8 +18,6 @@ import CampusAppFrame from '../components/CampusAppFrame';
 import Toast from '../components/Toast';
 import { fadeUp, staggerChildren } from '../animations';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
-
 export default function ComplaintsPage() {
   const { token } = useAuth();
   const [complaints, setComplaints] = useState([]);
@@ -35,8 +33,8 @@ export default function ComplaintsPage() {
 
   useEffect(() => {
     if (!token) return;
-    axios
-      .get(`${API_BASE}/complaints`, { headers: { Authorization: `Bearer ${token}` } })
+    api
+      .get('/complaints', { headers: { Authorization: `Bearer ${token}` } })
       .then((response) => setComplaints(response.data.data))
       .catch(() => setComplaints([]));
   }, [token]);
@@ -58,7 +56,7 @@ export default function ComplaintsPage() {
 
     setSubmitting(true);
     try {
-      const response = await axios.post(`${API_BASE}/complaints`, form, {
+      const response = await api.post('/complaints', form, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setComplaints((prev) => [response.data.complaint, ...prev]);

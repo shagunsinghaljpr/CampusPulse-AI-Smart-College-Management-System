@@ -2,12 +2,63 @@
   "name": "campuspulse-ai",
   "private": true,
   "version": "1.0.0",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "concurrently \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
     "build": "npm run build --prefix client",
-    "start": "npm run start --prefix server"
+    "start": "npm run start --prefix server",
+    "electron:dev": "electron electron/main.cjs",
+    "electron:build": "npm run build --prefix client -- --mode electron && electron-builder --win nsis",
+    "electron:icons": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-app-icons.ps1",
+    "test:electron": "node --test electron/static-server.test.cjs"
   },
   "devDependencies": {
-    "concurrently": "^9.0.1"
+    "concurrently": "^9.0.1",
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.1"
+  },
+  "overrides": {
+    "@electron/universal": {
+      "minimatch": "^11.0.10"
+    },
+    "app-builder-lib": {
+      "minimatch": "^11.0.10"
+    },
+    "tar": "^8.0.5"
+  },
+  "build": {
+    "appId": "com.campuspulse.ai",
+    "productName": "CampusPulse AI",
+    "directories": {
+      "buildResources": "electron/icons",
+      "output": "release"
+    },
+    "artifactName": "CampusPulse-AI-Setup.${ext}",
+    "files": [
+      "electron/**/*",
+      "client/dist/**/*"
+    ],
+    "win": {
+      "icon": "electron/icons/campuspulse.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "CampusPulse AI",
+      "installerIcon": "electron/icons/campuspulse.ico",
+      "uninstallerIcon": "electron/icons/campuspulse.ico",
+      "installerHeaderIcon": "electron/icons/campuspulse.ico"
+    }
   }
 }
