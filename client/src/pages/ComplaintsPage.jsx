@@ -196,11 +196,16 @@ export default function ComplaintsPage() {
   const [filterCategory, setFilterCategory] = useState('All');
   const [filterStatus, setFilterStatus] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const [assignableFaculty, setAssignableFaculty] = useState([]);
 
   const [selectedTicket, setSelectedTicket] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [statusUpdate, setStatusUpdate] = useState({ status: 'Under Review', note: '' });
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [assigneeSelection, setAssigneeSelection] = useState('');
+  const [updatingAssignee, setUpdatingAssignee] = useState(false);
+  const [commentForm, setCommentForm] = useState({ message: '', attachmentName: '', attachmentUrl: '' });
+  const [postingComment, setPostingComment] = useState(false);
 
   const roleCategories = isFaculty ? FACULTY_CATEGORIES : STUDENT_CATEGORIES;
   const activeCategoryConfig = (isFaculty ? FACULTY_CATEGORY_CONFIG : STUDENT_CATEGORY_CONFIG)[form.category]
@@ -235,6 +240,13 @@ export default function ComplaintsPage() {
   useEffect(() => {
     fetchComplaints();
   }, [fetchComplaints]);
+
+  useEffect(() => {
+    if (!isAdmin || !token) return;
+    api.get('/admin/users', { headers: { Authorization: `Bearer ${token}` } })
+      .then(({ data }) => setAssignableFaculty((data.data || []).filter((item) => item.role === 'faculty' && item.facultyStatus === 'approved' && item.isActive !== false)))
+      .catch((err) => setToast({ type: 'error', title: 'Faculty List Unavailable', message: err.response?.data?.message || 'Could not load approved faculty for ticket assignment.' }));
+  }, [isAdmin, token]);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -294,6 +306,7 @@ export default function ComplaintsPage() {
 
   const openTicketDetails = async (item) => {
     setSelectedTicket(item);
+    setAssigneeSelection(item.assigneeId || '');
     setStatusUpdate({ status: item.status || 'Under Review', note: '' });
     setDetailLoading(true);
     try {
@@ -302,12 +315,30 @@ export default function ComplaintsPage() {
       });
       if (response.data?.complaint) {
         setSelectedTicket(response.data.complaint);
+        setAssigneeSelection(response.data.complaint.assigneeId || '');
         setStatusUpdate({ status: response.data.complaint.status || 'Under Review', note: '' });
       }
     } catch {
       // Keep list record if detail refresh fails
     } finally {
       setDetailLoading(false);
+    }
+  };
+
+  const handleAssigneeUpdate = async (event) => {
+    event.preventDefault();
+    if (!selectedTicket || updatingAssignee) return;
+    setUpdatingAssignee(true);
+    try {
+      const response = await api.patch(`/complaints/${selectedTicket.id}/assignee`, { facultyId: assigneeSelection || null }, { headers: { Authorization: `Bearer ${token}` } });
+      const updated = response.data.complaint;
+      setSelectedTicket(updated);
+      setComplaints((current) => current.map((item) => item.id === updated.id ? updated : item));
+      setToast({ type: 'success', title: 'Ticket Assignment Updated', message: response.data.message });
+    } catch (err) {
+      setToast({ type: 'error', title: 'Assignment Failed', message: err.response?.data?.message || 'Could not assign this ticket.' });
+    } finally {
+      setUpdatingAssignee(false);
     }
   };
 
@@ -338,6 +369,42 @@ export default function ComplaintsPage() {
       });
     } finally {
       setUpdatingStatus(false);
+    }
+  };
+
+  const handleAddComment = async (event) => {
+    event.preventDefault();
+    if (!selectedTicket || !commentForm.message.trim() || postingComment) return;
+    setPostingComment(true);
+    try {
+      const payload = {
+        message: commentForm.message.trim(),
+        attachments: commentForm.attachmentName.trim()
+          ? [{ name: commentForm.attachmentName.trim(), url: commentForm.attachmentUrl.trim() }]
+          : []
+      };
+      const response = await api.post(
+        `/complaints/${selectedTicket.id}/comments`,
+        payload,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      const updated = response.data.complaint;
+      setSelectedTicket(updated);
+      setComplaints((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      setCommentForm({ message: '', attachmentName: '', attachmentUrl: '' });
+      setToast({
+        type: 'success',
+        title: 'Comment Added',
+        message: `Response added to ticket #${updated.reference}.`
+      });
+    } catch (err) {
+      setToast({
+        type: 'error',
+        title: 'Comment Failed',
+        message: err.response?.data?.message || 'Could not add comment.'
+      });
+    } finally {
+      setPostingComment(false);
     }
   };
 
@@ -715,6 +782,7 @@ export default function ComplaintsPage() {
                           <UserCheck size={13} /> {item.requesterName}
                         </span>
                       )}
+                      {isAdmin && item.assignee?.name && <span>Assigned to {item.assignee.name}</span>}
                       <span>
                         <Clock size={13} /> {new Date(item.createdAt).toLocaleDateString()}
                       </span>
@@ -790,6 +858,12 @@ export default function ComplaintsPage() {
                 <span>Location</span>
                 <strong>{selectedTicket.location}</strong>
               </div>
+              {isAdmin && (
+                <div>
+                  <span>Assigned Faculty</span>
+                  <strong>{selectedTicket.assignee?.name || 'Unassigned'}</strong>
+                </div>
+              )}
             </div>
 
             {selectedTicket.workflowDetails && Object.keys(selectedTicket.workflowDetails).length > 0 && (
@@ -835,31 +909,107 @@ export default function ComplaintsPage() {
               )}
             </div>
 
-            {canModerateSelected && (
-              <form className="service-moderate-form" onSubmit={handleStatusUpdate}>
-                <h4>Update Request Status</h4>
+            <div className="service-history-box">
+              <h4>Comments & Supporting Attachments ({(selectedTicket.comments || []).length})</h4>
+              {(selectedTicket.comments || []).length > 0 ? (
+                <ul className="service-history-list">
+                  {selectedTicket.comments.map((comment) => (
+                    <li key={comment.id}>
+                      <div className="service-history-row">
+                        <strong>{comment.authorName} ({comment.authorRole})</strong>
+                        <span>{new Date(comment.createdAt).toLocaleString()}</span>
+                      </div>
+                      <p>{comment.message}</p>
+                      {Array.isArray(comment.attachments) && comment.attachments.length > 0 && (
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '4px' }}>
+                          {comment.attachments.map((att, idx) => (
+                            att.url ? (
+                              <a key={idx} href={att.url} target="_blank" rel="noreferrer" className="pill tiny">
+                                {att.name}
+                              </a>
+                            ) : (
+                              <span key={idx} className="pill tiny muted">{att.name}</span>
+                            )
+                          ))}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No comments yet.</p>
+              )}
+              <form className="stack-form" onSubmit={handleAddComment} style={{ marginTop: '10px' }}>
+                <textarea
+                  aria-label="Add ticket comment"
+                  rows="2"
+                  placeholder="Add a comment or response…"
+                  value={commentForm.message}
+                  onChange={(e) => setCommentForm((prev) => ({ ...prev, message: e.target.value }))}
+                  maxLength={1000}
+                  required
+                />
                 <div className="service-form-row">
-                  <select
-                    aria-label="New ticket status"
-                    value={statusUpdate.status}
-                    onChange={(e) => setStatusUpdate((prev) => ({ ...prev, status: e.target.value }))}
-                  >
-                    {STATUS_OPTIONS.map((status) => (
-                      <option key={status} value={status}>{status}</option>
-                    ))}
-                  </select>
                   <input
-                    aria-label="Resolution note"
-                    placeholder="Optional staff note for the requester…"
-                    value={statusUpdate.note}
-                    onChange={(e) => setStatusUpdate((prev) => ({ ...prev, note: e.target.value }))}
-                    maxLength={500}
+                    aria-label="Attachment label"
+                    placeholder="Supporting attachment label (optional)"
+                    value={commentForm.attachmentName}
+                    onChange={(e) => setCommentForm((prev) => ({ ...prev, attachmentName: e.target.value }))}
+                  />
+                  <input
+                    aria-label="Attachment URL"
+                    placeholder="Attachment URL (optional)"
+                    value={commentForm.attachmentUrl}
+                    onChange={(e) => setCommentForm((prev) => ({ ...prev, attachmentUrl: e.target.value }))}
                   />
                 </div>
-                <button type="submit" className="primary-btn small" disabled={updatingStatus}>
-                  {updatingStatus ? 'Updating…' : 'Save Status Update'}
+                <button type="submit" className="secondary-btn small" disabled={postingComment || !commentForm.message.trim()}>
+                  {postingComment ? 'Posting…' : 'Post Comment'}
                 </button>
               </form>
+            </div>
+
+            {canModerateSelected && (
+              <>
+                {isAdmin && (
+                  <form className="service-moderate-form" onSubmit={handleAssigneeUpdate}>
+                    <h4>Assign to Faculty</h4>
+                    <div className="service-form-row">
+                      <select aria-label="Assign ticket to faculty" value={assigneeSelection} onChange={(event) => setAssigneeSelection(event.target.value)}>
+                        <option value="">Unassigned</option>
+                        {assignableFaculty.map((faculty) => <option key={faculty.id} value={faculty.id}>{faculty.name} · {faculty.department}</option>)}
+                      </select>
+                      <button type="submit" className="secondary-btn small" disabled={updatingAssignee}>
+                        {updatingAssignee ? 'Saving…' : 'Save Assignment'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+                <form className="service-moderate-form" onSubmit={handleStatusUpdate}>
+                  <h4>Update Request Status</h4>
+                  <div className="service-form-row">
+                    <select
+                      aria-label="New ticket status"
+                      value={statusUpdate.status}
+                      onChange={(e) => setStatusUpdate((prev) => ({ ...prev, status: e.target.value }))}
+                    >
+                      {STATUS_OPTIONS.map((status) => (
+                        <option key={status} value={status}>{status}</option>
+                      ))}
+                    </select>
+                    <input
+                      aria-label="Resolution note"
+                      placeholder="Optional staff note for the requester…"
+                      value={statusUpdate.note}
+                      onChange={(e) => setStatusUpdate((prev) => ({ ...prev, note: e.target.value }))}
+                      maxLength={500}
+                    />
+                  </div>
+                  <button type="submit" className="primary-btn small" disabled={updatingStatus}>
+                    {updatingStatus ? 'Updating…' : 'Save Status Update'}
+                  </button>
+                </form>
+              </>
             )}
           </div>
         )}

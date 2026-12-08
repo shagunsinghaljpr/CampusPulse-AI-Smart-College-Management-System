@@ -6,9 +6,10 @@ import { createCampusLocationsRouter } from './campus-locations.js';
 
 const users = [
   { id: 'student-1', role: 'student' },
+  { id: 'faculty-1', role: 'faculty', facultyStatus: 'approved', name: 'Dr. Faculty' },
   { id: 'admin-1', role: 'admin' }
 ];
-const appState = { campusLocations: [] };
+const appState = { campusLocations: [], locationRequests: [] };
 const app = express();
 app.use(express.json());
 const requireAuth = (req, res, next) => {
@@ -147,4 +148,47 @@ test('admin can create, update, and delete campus locations; non-admin is blocke
 
   const listAfter = await request(null);
   assert.equal(listAfter.body.data.length, 0);
+});
+
+test('faculty can submit location correction requests and only admin can approve them', async () => {
+  const loc = await request('admin-1', '', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: 'Block A',
+      category: 'Academic',
+      lat: 26.7755,
+      lng: 75.8770
+    })
+  });
+  assert.equal(loc.status, 201);
+  const locationId = loc.body.location.id;
+
+  const studentReq = await request('student-1', '/requests', {
+    method: 'POST',
+    body: JSON.stringify({ locationId, name: 'Block A Updated', category: 'Academic', reason: 'Student cannot submit' })
+  });
+  assert.equal(studentReq.status, 403);
+
+  const facReq = await request('faculty-1', '/requests', {
+    method: 'POST',
+    body: JSON.stringify({ locationId, name: 'Academic Block A · CS Wing', category: 'Academic', reason: 'Updated wing name' })
+  });
+  assert.equal(facReq.status, 201);
+  const reqId = facReq.body.request.id;
+
+  const facApprove = await request('faculty-1', `/requests/${reqId}/review`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status: 'approved' })
+  });
+  assert.equal(facApprove.status, 403);
+
+  const adminApprove = await request('admin-1', `/requests/${reqId}/review`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status: 'approved' })
+  });
+  assert.equal(adminApprove.status, 200);
+  assert.equal(adminApprove.body.request.status, 'approved');
+
+  const locationsNow = await request(null);
+  assert.equal(locationsNow.body.data[0].name, 'Academic Block A · CS Wing');
 });

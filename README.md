@@ -54,26 +54,42 @@ Open `http://localhost:4173` for a local check, or point your domain and HTTPS r
 
 - For local development, set `MONGO_URI` in `server/.env` to a local MongoDB URI or leave it unset to use temporary demo data. Docker Compose builds the production `MONGO_URI` for its private MongoDB service. For production, MongoDB and a `JWT_SECRET` of at least 32 characters are required; production startup fails rather than silently using temporary data.
 - Production starts without demo users or demo campus records. It creates the initial administrator from the `INITIAL_ADMIN_*` environment variables when the database has no admin. If it detects built-in demo accounts from an older database, startup stops instead of exposing those accounts. Starter departments are provided; use the admin workspace to create courses, assign faculty, enroll students, and publish notices.
-- MongoDB uses one database (`campuspulse`) with collections rather than one database per table. The app creates these 26 collections on startup:
+- MongoDB uses one database (`campuspulse`) with collections rather than one database per table. The app creates these 42 collections on startup:
 
   | Collection | Purpose |
   | --- | --- |
   | `users` | Student, faculty, and admin accounts |
   | `departments` | Academic departments |
+  | `semesters` | Academic year and semester date ranges |
   | `courses` | Course catalog and faculty assignment |
   | `timetable` | Course meeting schedule |
   | `attendanceSessions` | Time-limited faculty check-in sessions |
   | `attendanceRecords` | Student attendance results |
+  | `attendanceCorrections` | Student attendance correction requests and review state |
   | `assignments` | Course assignments and deadlines |
   | `assignmentSubmissions` | Student written responses, submission timestamps, and faculty reviews |
   | `announcements` | Role-targeted campus notices |
   | `events` | Campus event details and registrations |
+  | `academicRecords` | Course marks, grades, semester and publication status |
+  | `academicObservations` | Faculty student support observations |
+  | `productivityTasks` | Private Student/Faculty tasks and reminders |
   | `complaints` | Student service requests and status |
+  | `supportAppointments` | Student support appointment requests |
   | `notifications` | User-facing alerts |
   | `libraryItems` | Library catalog and availability |
+  | `libraryBookmarks` | Private student bookmarks for library catalog items |
+  | `libraryReservations` | Per-student book reservation state |
   | `admissions` | Admission cycles |
   | `placements` | Placement drives |
+  | `placementApplications` | Per-student placement applications |
+  | `certificates` | Student certificate records |
   | `lostFound` | Lost-and-found reports |
+  | `lostFoundClaims` | Claims against lost-and-found records |
+  | `campusLocations` | Campus map locations, route metadata, and facilities |
+  | `courseProposals` | Faculty course proposals awaiting review |
+  | `timetableRequests` | Faculty timetable change requests |
+  | `locationRequests` | Faculty campus location correction requests |
+  | `adminAuditLogs` | Sanitized administrator mutation audit events |
   | `resources` | Academic and support links |
   | `foodCategories` | Food Hub category catalogue |
   | `foodRestaurants` | Campus restaurant hours, delivery, and availability |
@@ -84,6 +100,10 @@ Open `http://localhost:4173` for a local check, or point your domain and HTTPS r
   | `foodOrders` | Server-priced order snapshots and status history |
   | `foodPayments` | Demo-only Food Hub payment methods, transaction references, amounts, and simulated statuses |
   | `demoPayments` | Fictional student/faculty fee simulations, statuses, and dummy transaction IDs; never real payment credentials |
+
+Faculty bulk attendance writes to the existing `attendanceRecords` collection through the faculty-only `/api/attendance/sessions/:sessionId/records` endpoint. Student and faculty private tasks use the `/api/productivity/tasks` endpoints. Admin CSV/PDF exports are available from `/api/admin/reports/:report.:format`, including department, student, faculty, enrollment, attendance, academic performance, Service Desk, campus activity, and pending approvals reports.
+
+Student library bookmarks use the student-only `/api/library/bookmarks` endpoints and are stored in `libraryBookmarks`.
 - Public student registrations begin with no course enrollments. An administrator assigns course access from the student directory.
 - Use a fresh production database. Do not point a public deployment at a database containing development/demo accounts or personal test data.
 - Set `GEMINI_API_KEY` to a Google AI Studio API key to enable Gemini answers. `GEMINI_MODEL` defaults to `gemini-2.5-flash`. The key stays on the server and is never sent to the browser. The assistant grounds answers in the signed-in user's permitted timetable, courses, attendance, notices, assignments, and public events. Without the key it uses the included campus knowledge/data lookup mode.
@@ -110,6 +130,7 @@ These preset accounts are for local development only. On the deployed Vercel fro
 - Installable PWA workspace for phones, tablets, laptops, and desktops, with a dark navy-and-violet design system, touch-friendly navigation, safe-area spacing, a muted, user-controllable campus-video backdrop, attendance and coursework charts, and assignment tables
 - World and India headlines from The Hindu RSS feed, with publisher attribution, images, refresh, and original-story links
 - Student profile, enrolled courses, weekly timetable, class locations, and faculty
+- Student library bookmarks and private student/faculty task reminders persist in MongoDB (`libraryBookmarks` and `productivityTasks`)
 - Attendance history, expiring faculty QR/code sessions, and duplicate/enrollment checks
 - College notices with role-based audiences and administrator/faculty publishing
 - Events and registration

@@ -35,7 +35,8 @@ const requireApprovedFaculty = (req, res, next) => {
   return next();
 };
 const asyncHandler = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
-const persistItem = async () => {};
+const persisted = [];
+const persistItem = async (collection, item) => persisted.push({ collection, id: item.id });
 let refSeq = 100;
 
 app.use('/api/complaints', createComplaintsRouter({
@@ -189,4 +190,38 @@ test('students only view own requests; faculty view own and department student r
   });
   assert.equal(adminPatch.status, 200);
   assert.equal(adminPatch.body.complaint.status, 'Resolved');
+});
+
+test('authorized users can add comments and attachments on service tickets', async () => {
+  const csTicket = appState.complaints.find((c) => c.requesterId === 'student-cs-1');
+  const blocked = await request('student-ece-1', `/${csTicket.id}/comments`, {
+    method: 'POST',
+    body: JSON.stringify({ message: 'Should not be allowed' })
+  });
+  assert.equal(blocked.status, 403);
+
+  const facComment = await request('faculty-cs-1', `/${csTicket.id}/comments`, {
+    method: 'POST',
+    body: JSON.stringify({
+      message: 'Verified in Room 204.',
+      attachments: [{ name: 'diagnostic-log.pdf', url: 'https://example.edu/log.pdf' }]
+    })
+  });
+  assert.equal(facComment.status, 201);
+  assert.equal(facComment.body.complaint.comments.length, 1);
+  assert.equal(facComment.body.complaint.comments[0].attachments[0].name, 'diagnostic-log.pdf');
+});
+
+test('only Admin can assign service tickets to active approved faculty and assignment persists', async () => {
+  const ticket = { id: 'ticket-assignment-test', reference: 'CMP-ASSIGN-1', requesterId: 'student-cs-1', status: 'Submitted', history: [] };
+  appState.complaints.push(ticket);
+  assert.equal((await request('student-cs-1', `/${ticket.id}/assignee`, { method: 'PATCH', body: JSON.stringify({ facultyId: 'faculty-cs-1' }) })).status, 403);
+  assert.equal((await request('admin-1', `/${ticket.id}/assignee`, { method: 'PATCH', body: JSON.stringify({ facultyId: 'faculty-pending' }) })).status, 400);
+  const assigned = await request('admin-1', `/${ticket.id}/assignee`, { method: 'PATCH', body: JSON.stringify({ facultyId: 'faculty-cs-1' }) });
+  assert.equal(assigned.status, 200);
+  assert.equal(assigned.body.complaint.assignee.id, 'faculty-cs-1');
+  assert.equal(persisted.some((entry) => entry.collection === 'complaints' && entry.id === ticket.id), true);
+  const cleared = await request('admin-1', `/${ticket.id}/assignee`, { method: 'PATCH', body: JSON.stringify({ facultyId: null }) });
+  assert.equal(cleared.status, 200);
+  assert.equal(cleared.body.complaint.assignee, null);
 });

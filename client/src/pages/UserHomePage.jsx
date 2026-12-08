@@ -250,7 +250,7 @@ export default function UserHomePage() {
                     <div className="app-list-row" key={item.id}><strong>{item.slot}</strong><span>{item.course?.name || 'Class session'}<small>{item.room ? `Room ${item.room}` : item.day}</small></span></div>
                   )) : <p className="app-empty">No classes scheduled for today.</p>}
                 </div>
-                <div className="app-coursework">
+                <div id="student-assignments" className="app-coursework">
                   <div className="app-section-subheading"><h3><BookOpen size={16} /> Course workload</h3><span>{assignmentRows.length} tasks</span></div>
                   {courseworkData.length > 0 ? (
                     <div className="app-workload-chart" role="img" aria-label="Bar chart showing assignments by course">

@@ -21,14 +21,6 @@ import AiOrb from '../components/AiOrb';
 import CampusAppFrame from '../components/CampusAppFrame';
 import assistantThinkingAnimation from '../assets/lottie/chatbot/ai-assistant.json';
 
-const suggestions = [
-  'Show my timetable for today',
-  'What is my current attendance percentage?',
-  'Latest official college announcements',
-  'How do I reserve a room in Academic Block A?',
-  'Where is the digital library reading room?'
-];
-
 export default function ChatbotPage() {
   const { token, user } = useAuth();
   const prefersReducedMotion = useReducedMotion();
@@ -40,6 +32,12 @@ export default function ChatbotPage() {
   const [copiedIndex, setCopiedIndex] = useState(null);
   const [aiState, setAiState] = useState('idle'); // 'idle' | 'listening' | 'thinking' | 'responding' | 'error'
   const [isListeningVoice, setIsListeningVoice] = useState(false);
+  const assistantName = user?.role === 'admin' ? 'Admin Campus Assistant' : user?.role === 'faculty' ? 'Faculty Teaching Assistant' : 'Student AI Assistant';
+  const suggestions = user?.role === 'admin'
+    ? ['Summarize pending approvals', 'Explain current dashboard metrics', 'How do I publish an official notice?', 'Show campus service desk guidance']
+    : user?.role === 'faculty'
+      ? ['Show my assigned courses', 'Show my timetable for today', 'How do I evaluate assignment submissions?', 'How do I record a student observation?']
+      : ['Show my timetable for today', 'What is my current attendance percentage?', 'Help me plan study time for my assignments', 'How do I reserve a library resource?'];
   const inputRef = useRef(null);
   const messagesEndRef = useRef(null);
 
@@ -136,7 +134,7 @@ export default function ChatbotPage() {
   };
 
   return (
-    <CampusAppFrame currentPage="Campus AI">
+    <CampusAppFrame currentPage={assistantName}>
       <main className="chat-page assistant-layout">
         {/* Distinctive AI Orb Hero Header (Section 9) */}
         <section className="assistant-hero-banner glass-panel">
@@ -149,12 +147,12 @@ export default function ChatbotPage() {
                 <Sparkles size={13} /> College-Aware Intelligence
               </span>
               <span className="live-label">
-                <span className="live-dot" /> {provider === 'gemini' ? 'Gemini 2.5 API' : 'Academic Context Engine'}
+                <span className="live-dot" /> {provider === 'gemini' ? 'Gemini API' : 'Campus Knowledge Mode'}
               </span>
             </div>
-            <h1>Ask CampusPulse AI</h1>
+            <h1>{assistantName}</h1>
             <p>
-              Inquire about your personal course syllabus, lecture rooms, attendance records, exam schedules, and official university directives.
+              Ask questions using the campus information available to your role. Provider status is shown with each response.
             </p>
           </div>
         </section>
@@ -167,7 +165,7 @@ export default function ChatbotPage() {
                 <Bot size={18} />
               </div>
               <div>
-                <strong>Campus Intelligence Copilot</strong>
+                <strong>{assistantName}</strong>
                 <span>
                   {aiState === 'listening'
                     ? 'Listening to microphone input…'
@@ -201,7 +199,7 @@ export default function ChatbotPage() {
                   Greetings{user?.name ? `, ${user.name.split(' ')[0]}` : ''}. What academic query can I resolve today?
                 </h2>
                 <p>
-                  I'm connected to your enrolled course schedule, institutional attendance logs, and university notices.
+                  Responses use the campus information allowed for your signed-in role. When Gemini is unavailable, the campus knowledge fallback is identified clearly.
                 </p>
 
                 <div className="suggestion-chips-section">

@@ -58,9 +58,10 @@ export default function LoginPage() {
     setError('');
 
     try {
-      await login(form.email, form.password);
+      const result = await login(form.email, form.password);
       const requestedPath = location.state?.from;
-      const redirectTo = requestedPath && requestedPath !== '/dashboard' ? requestedPath : '/home';
+      const roleHome = result.user?.role === 'admin' ? '/admin' : result.user?.role === 'faculty' ? '/faculty' : '/home';
+      const redirectTo = requestedPath && requestedPath !== '/dashboard' ? requestedPath : roleHome;
       navigate(redirectTo, { replace: true });
     } catch (err) {
       setError(

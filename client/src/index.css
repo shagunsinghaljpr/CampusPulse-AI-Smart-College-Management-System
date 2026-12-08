@@ -6075,6 +6075,41 @@ img {
   gap: 3px;
 }
 
+.app-role-navigation {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.app-nav-group + .app-nav-group { border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.app-nav-group .app-nav-label { margin-top: 13px; }
+.app-nav-group .app-nav-label:first-child { margin-top: 12px; }
+
+[id^="admin-"], [id^="faculty-"], #profile-courses, #recorded-lectures, #student-assignments {
+  scroll-margin-top: 88px;
+}
+
+.productivity-grid { grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.4fr); align-items: start; }
+.productivity-task { align-items: flex-start; }
+.productivity-task.is-complete .admin-location-info > strong { color: #718994; text-decoration: line-through; }
+.productivity-task .admin-location-info p { margin: 6px 0 0; color: #59737c; font-size: 0.82rem; white-space: pre-wrap; }
+.productivity-complete { flex: 0 0 auto; display: grid; place-items: center; border: 0; background: transparent; color: #367d82; padding: 4px; cursor: pointer; }
+.productivity-complete:focus-visible { outline: 2px solid #367d82; outline-offset: 2px; border-radius: 50%; }
+.lecture-media-player { display: block; width: 100%; max-height: 390px; background: #080b16; }
+.lecture-media-empty { min-height: 240px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; color: #dbe7ee; text-align: center; }
+.lecture-media-empty span, .lecture-preview-notice { color: #d5a96c; font-size: 0.84rem; }
+.prompt-assistant-grid, .ai-trainer-grid { grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.3fr); align-items: start; }
+.prompt-provider-note { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; color: #59737c; font-size: 0.84rem; }
+.prompt-output { width: 100%; min-height: 300px; padding: 12px; border: 1px solid #dce8e8; border-radius: 10px; background: #f7faf9; color: #263f4d; font: 0.83rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; resize: vertical; white-space: pre-wrap; }
+.prompt-history-panel { margin-top: 16px; }
+.notice-banner { margin: 12px 0; padding: 12px 14px; border: 1px solid #ecd7ad; border-radius: 10px; background: #fff9ec; color: #70542a; font-size: 0.86rem; line-height: 1.5; }
+.ai-trainer-answer { margin-top: 14px; padding: 14px; border-radius: 10px; background: #f6f9f8; color: #324f5d; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (max-width: 820px) { .productivity-grid { grid-template-columns: 1fr; } }
+@media (max-width: 820px) { .prompt-assistant-grid, .ai-trainer-grid { grid-template-columns: 1fr; } }
+
 .app-nav a {
   min-height: 39px;
   display: flex;
@@ -9520,6 +9555,49 @@ textarea::placeholder {
 
 .faculty-attendance-history {
   margin-top: 18px;
+}
+
+.attendance-bulk-roster {
+  width: 100%;
+  max-width: 520px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.library-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.attendance-bulk-roster h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.attendance-roster-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.attendance-roster-row > span {
+  display: grid;
+  gap: 3px;
+}
+
+.attendance-roster-row small {
+  color: var(--muted);
+}
+
+.attendance-roster-row select {
+  width: auto;
+  min-width: 112px;
 }
 
 .faculty-session-list {

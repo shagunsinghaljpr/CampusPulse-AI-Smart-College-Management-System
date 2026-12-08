@@ -26,15 +26,19 @@ export function createComplaintsRouter({
   function enrichComplaint(complaint) {
     const requesterId = complaint.requesterId || complaint.studentId;
     const requester = requesterId ? findUserById(requesterId) : null;
+    const assignee = complaint.assigneeId ? findUserById(complaint.assigneeId) : null;
     const requesterRole = complaint.requesterRole || requester?.role || (complaint.studentId ? 'student' : '');
     return {
       ...complaint,
       requesterId,
       requesterRole,
       requesterName: complaint.requesterName || requester?.name || 'Campus User',
+      assignee: assignee?.role === 'faculty' ? { id: assignee.id, name: assignee.name, department: assignee.department } : null,
       department: complaint.department || requester?.department || '',
       priority: complaint.priority || 'Normal',
       workflowDetails: complaint.workflowDetails || {},
+      comments: Array.isArray(complaint.comments) ? complaint.comments : [],
+      attachments: Array.isArray(complaint.attachments) ? complaint.attachments : [],
       requester: requester ? {
         id: requester.id,
         name: requester.name,
@@ -125,6 +129,13 @@ export function createComplaintsRouter({
       workflowDetails: parsed.value.workflowDetails,
       description: parsed.value.description,
       location: parsed.value.location,
+      attachments: Array.isArray(req.body?.attachments)
+        ? req.body.attachments
+          .filter((item) => item && typeof item.name === 'string' && item.name.trim())
+          .slice(0, 5)
+          .map((item) => ({ name: item.name.trim().slice(0, 120), url: typeof item.url === 'string' ? item.url.trim().slice(0, 500) : '' }))
+        : [],
+      comments: [],
       status: 'Submitted',
       createdAt: now,
       updatedAt: now,
@@ -154,6 +165,42 @@ export function createComplaintsRouter({
       message: 'Service request submitted successfully.',
       complaint: enrichComplaint(complaint)
     });
+  }));
+
+  router.patch('/:id/assignee', requireAuth, requireRole('admin'), asyncHandler(async (req, res) => {
+    const complaint = appState.complaints.find((item) => item.id === req.params.id);
+    if (!complaint) return res.status(404).json({ message: 'Service request not found.' });
+    const facultyId = req.body?.facultyId;
+    if (facultyId !== null && (typeof facultyId !== 'string' || !facultyId.trim())) {
+      return res.status(400).json({ message: 'Provide an approved faculty account or null to unassign.' });
+    }
+    const faculty = facultyId === null ? null : findUserById(facultyId.trim());
+    if (facultyId !== null && (!faculty || faculty.role !== 'faculty' || faculty.facultyStatus !== 'approved' || faculty.isActive === false)) {
+      return res.status(400).json({ message: 'Tickets can only be assigned to active, approved faculty.' });
+    }
+    const actor = findUserById(req.user.id);
+    const previousId = complaint.assigneeId || null;
+    const previousUpdatedAt = complaint.updatedAt;
+    const previousHistory = complaint.history;
+    const now = new Date().toISOString();
+    complaint.assigneeId = faculty?.id || null;
+    complaint.updatedAt = now;
+    complaint.history = [...(complaint.history || []), {
+      status: complaint.status,
+      changedAt: now,
+      changedBy: actor?.name || 'Administrator',
+      changedByRole: 'admin',
+      note: faculty ? `Assigned to ${faculty.name}.` : 'Ticket assignment cleared.'
+    }];
+    try {
+      await persistItem('complaints', complaint);
+    } catch (error) {
+      complaint.assigneeId = previousId;
+      complaint.updatedAt = previousUpdatedAt;
+      complaint.history = previousHistory;
+      throw error;
+    }
+    return res.json({ message: faculty ? `Ticket assigned to ${faculty.name}.` : 'Ticket assignment cleared.', complaint: enrichComplaint(complaint) });
   }));
 
   router.patch('/:id/status', requireAuth, requireRole('admin', 'faculty'), requireApprovedFaculty, asyncHandler(async (req, res) => {
@@ -218,6 +265,51 @@ export function createComplaintsRouter({
 
     return res.json({
       message: 'Service request status updated.',
+      complaint: enrichComplaint(complaint)
+    });
+  }));
+
+  router.post('/:id/comments', requireAuth, requireRole('student', 'faculty', 'admin'), requireApprovedFaculty, asyncHandler(async (req, res) => {
+    const complaint = appState.complaints.find((item) => item.id === req.params.id);
+    if (!complaint) {
+      return res.status(404).json({ message: 'Service request not found.' });
+    }
+
+    const actor = findUserById(req.user.id);
+    if (!actor || !canUserViewServiceRequest(actor, complaint)) {
+      return res.status(403).json({ message: 'You do not have permission to comment on this service request.' });
+    }
+
+    const { message, attachments } = req.body || {};
+    if (typeof message !== 'string' || !message.trim() || message.trim().length > 1000) {
+      return res.status(400).json({ message: 'Comment message is required (up to 1000 characters).' });
+    }
+
+    const cleanAttachments = Array.isArray(attachments)
+      ? attachments
+        .filter((item) => item && typeof item.name === 'string' && item.name.trim())
+        .slice(0, 3)
+        .map((item) => ({ name: item.name.trim().slice(0, 120), url: typeof item.url === 'string' ? item.url.trim().slice(0, 500) : '' }))
+      : [];
+
+    const now = new Date().toISOString();
+    const comment = {
+      id: uuidv4(),
+      authorId: actor.id,
+      authorName: actor.name,
+      authorRole: actor.role,
+      message: message.trim(),
+      attachments: cleanAttachments,
+      createdAt: now
+    };
+
+    complaint.comments = [...(Array.isArray(complaint.comments) ? complaint.comments : []), comment];
+    complaint.updatedAt = now;
+    await persistItem('complaints', complaint);
+
+    return res.status(201).json({
+      message: 'Comment added to service request.',
+      comment,
       complaint: enrichComplaint(complaint)
     });
   }));

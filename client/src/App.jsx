@@ -27,12 +27,16 @@ const TimetablePage = lazy(() => import('./pages/PortalModules').then((module) =
 const AcademicResultsPage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.AcademicResultsPage })));
 const AttendancePage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.AttendancePage })));
 const AdminPage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.AdminPage })));
+const FacultyPortalPage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.FacultyPortalPage })));
 const GamesPage = lazy(() => import('./pages/GamesPage'));
 const FoodAdminPage = lazy(() => import('./pages/FoodAdminPage'));
 const SupportPage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.SupportPage })));
 const FoodHubPage = lazy(() => import('./pages/FoodHubPage'));
 const CertificatesPage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.CertificatesPage })));
 const CampusMapPage = lazy(() => import('./pages/PortalModules').then((module) => ({ default: module.CampusMapPage })));
+const ProductivityPage = lazy(() => import('./pages/ProductivityPage'));
+const PromptAssistantPage = lazy(() => import('./pages/PromptAssistantPage'));
+const AITrainerPage = lazy(() => import('./pages/AITrainerPage'));
 
 function ProtectedRoute({ children, roles }) {
   const { user, loading } = useAuth();
@@ -57,7 +61,7 @@ function PublicRoute({ children }) {
       !requestedPath.startsWith('//') &&
       requestedPath !== '/dashboard'
         ? requestedPath
-        : '/home';
+        : user.role === 'admin' ? '/admin' : user.role === 'faculty' ? '/faculty' : '/home';
     return <Navigate to={destination} replace />;
   }
   return children;
@@ -67,7 +71,9 @@ function HomeRoute() {
   const { user, loading } = useAuth();
 
   if (loading) return <div className="loading-shell">Loading CampusPulse...</div>;
-  return user ? <UserHomePage /> : <LandingPage />;
+  if (!user) return <LandingPage />;
+  if (user.role === 'admin') return <Navigate to="/admin" replace />;
+  return <UserHomePage />;
 }
 
 export default function App() {
@@ -96,7 +102,7 @@ export default function App() {
             path="/home"
             element={
               <ProtectedRoute>
-                <UserHomePage />
+                <HomeRoute />
               </ProtectedRoute>
             }
           />
@@ -125,7 +131,7 @@ export default function App() {
         <Route
           path="/library"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute roles={['student']}>
               <LibraryPage />
             </ProtectedRoute>
           }
@@ -195,6 +201,14 @@ export default function App() {
           }
         />
         <Route
+          path="/faculty"
+          element={
+            <ProtectedRoute roles={['faculty']}>
+              <FacultyPortalPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/games"
           element={
             <ProtectedRoute>
@@ -213,7 +227,10 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="/prompt-assistant" element={<ProtectedRoute><PromptAssistantPage /></ProtectedRoute>} />
+        <Route path="/ai-trainer" element={<ProtectedRoute roles={['student', 'faculty']}><AITrainerPage /></ProtectedRoute>} />
         <Route path="/campus-map" element={<ProtectedRoute><CampusMapPage /></ProtectedRoute>} />
+        <Route path="/productivity" element={<ProtectedRoute roles={['student', 'faculty']}><ProductivityPage /></ProtectedRoute>} />
         <Route
           path="/support"
           element={
