@@ -53,7 +53,7 @@ Open `http://localhost:4173` for a local check, or point your domain and HTTPS r
 ## Configure database and AI
 
 - For local development, set `MONGO_URI` in `server/.env` to a local MongoDB URI or leave it unset to use temporary demo data. Docker Compose builds the production `MONGO_URI` for its private MongoDB service. For production, MongoDB and a `JWT_SECRET` of at least 32 characters are required; production startup fails rather than silently using temporary data.
-- Production starts without demo users or demo campus records. It creates the initial administrator from the `INITIAL_ADMIN_*` environment variables when the database has no admin. If it detects built-in demo accounts from an older database, startup stops instead of exposing those accounts. Starter departments are provided; use the admin workspace to create courses, assign faculty, enroll students, and publish notices.
+- Production starts without demo users or demo campus records by default. It creates the initial administrator from the `INITIAL_ADMIN_*` environment variables when the database has no admin. For a controlled demo deployment only, setting `ENABLE_PRODUCTION_DEMO_ACCOUNTS=true` inserts missing built-in demo users with bcrypt-hashed passwords; it never updates an existing user or password. It skips the demo Admin when `INITIAL_ADMIN_EMAIL` is configured so those initial-admin credentials take precedence. If demo accounts are found in production while this opt-in is disabled, startup stops instead of exposing them. Starter departments are provided; use the admin workspace to create courses, assign faculty, enroll students, and publish notices.
 - MongoDB uses one database (`campuspulse`) with collections rather than one database per table. The app creates these 42 collections on startup:
 
   | Collection | Purpose |
@@ -183,10 +183,11 @@ The API requires MongoDB and validates its production secrets, database URI, fro
 - Build Command: `npm ci`
 - Start Command: `npm start`
 - Health Check Path: `/api/health`
+- Optional, controlled demo-only setting: `ENABLE_PRODUCTION_DEMO_ACCOUNTS=true` seeds only missing built-in demo accounts, including a demo Admin if its email is missing and no `INITIAL_ADMIN_EMAIL` is configured. This can add another administrator. Keep it unset on public deployments; existing accounts and passwords are never overwritten.
 - Set `NODE_ENV=production`.
 - Set `JWT_SECRET` to a unique random value of at least 32 characters.
 - Set `MONGO_URI` to the production MongoDB connection URI, including the `campuspulse` database name and TLS (`mongodb+srv://` or `mongodb://.../?tls=true`).
-- Set `CLIENT_URL` to the Vercel production origin `https://campus-pulse-ai-smart-college-management-system-9figayfe2.vercel.app` (HTTPS origin only).
+- Set `CLIENT_URL` to the Vercel production origin `https://campus-pulse-ai-smart-college-manag.vercel.app` (HTTPS origin only).
 - Optionally set both `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` when the database has no administrator. The initial password must be 12–128 characters.
 - No payment-provider credentials are required. Food Hub and fee checkout stay in demo mode and never perform bank verification.
 

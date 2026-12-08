@@ -27,6 +27,14 @@ import { createCampusLocationsRouter } from './routes/campus-locations.js';
 import { createProductivityRouter } from './routes/productivity.js';
 import { createAttendanceRosterRouter } from './routes/attendance-roster.js';
 import { createLibraryBookmarksRouter } from './routes/library-bookmarks.js';
+import { createHealthRouter } from './routes/health.js';
+import {
+  createLoginHandler,
+  createRequireAuth,
+  createRequireRole,
+  findUserByLoginIdentifier as lookupUserByLoginIdentifier
+} from './auth.js';
+import { seedMissingProductionDemoAccounts } from './demo-account-seed.js';
 import { createAdminSystemRouter } from './routes/admin-system.js';
 import { createAdminAuditMiddleware } from './admin-audit.js';
 import { createAdminManagementRouter } from './routes/admin-management.js';
@@ -182,14 +190,7 @@ function findUserByEmail(email) {
 }
 
 function findUserByLoginIdentifier(identifier) {
-  const normalized = String(identifier).trim().toLowerCase();
-  return appState.users.find((user) =>
-    user.email?.toLowerCase() === normalized ||
-    user.studentId?.toLowerCase() === normalized ||
-    user.enrollmentNumber?.toLowerCase() === normalized ||
-    user.rollNo?.toLowerCase() === normalized ||
-    user.applicationId?.toLowerCase() === normalized
-  );
+  return lookupUserByLoginIdentifier(appState.users, identifier);
 }
 
 function findUserById(id) {
@@ -298,12 +299,12 @@ async function loadOrSeedMongoData() {
   }
 }
 
-async function ensureInitialAdmin() {
+async function ensureInitialAdmin({ allowDemoAccounts = false } = {}) {
   if (!isProduction) return;
 
   const demoUserIds = new Set(seedUsers.map((user) => user.id));
   const demoUserEmails = new Set(seedUsers.map((user) => user.email.toLowerCase()));
-  if (appState.users.some((user) =>
+  if (!allowDemoAccounts && appState.users.some((user) =>
     demoUserIds.has(user.id) || demoUserEmails.has(user.email.toLowerCase())
   )) {
     throw new Error('Production database contains built-in demo accounts. Use a fresh database or remove those accounts before deployment.');
@@ -504,41 +505,8 @@ async function sendEmail({ to, subject, text }) {
   return { queued: false };
 }
 
-function requireAuth(req, res, next) {
-  const authHeader = req.headers.authorization;
-  const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : null;
-
-  if (!token) {
-    return res.status(401).json({ message: 'Authentication required.' });
-  }
-
-  try {
-    const payload = jwt.verify(token, JWT_SECRET);
-    if (typeof payload.id !== 'string') {
-      return res.status(401).json({ message: 'Invalid or expired token.' });
-    }
-    const user = findUserById(payload.id);
-    if (!user) {
-      return res.status(401).json({ message: 'Invalid or expired token.' });
-    }
-    if (user.isActive === false) {
-      return res.status(403).json({ message: 'This account has been deactivated. Contact an administrator.' });
-    }
-    req.user = { id: user.id, email: user.email, role: user.role };
-    return next();
-  } catch {
-    return res.status(401).json({ message: 'Invalid or expired token.' });
-  }
-}
-
-function requireRole(...roles) {
-  return (req, res, next) => {
-    if (!req.user || !roles.includes(req.user.role)) {
-      return res.status(403).json({ message: 'You do not have permission to access this resource.' });
-    }
-    return next();
-  };
-}
+const requireAuth = createRequireAuth({ jwtSecret: JWT_SECRET, findUserById });
+const requireRole = (...roles) => createRequireRole(...roles);
 
 function asyncHandler(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -634,6 +602,10 @@ app.use((req, res, next) => {
   if (req.body === undefined) req.body = {};
   return next();
 });
+app.use('/api/health', createHealthRouter({
+  isMongoConnected: () => isMongoConnected.value,
+  aiConfigured: () => Boolean(process.env.GEMINI_API_KEY)
+}));
 app.use('/api/auth/login', loginIpRateLimiter, loginAccountRateLimiter);
 app.use('/api/auth/register', registrationRateLimiter);
 app.use('/api/chat', chatRateLimiter);
@@ -736,15 +708,6 @@ app.use('/api/library/bookmarks', createLibraryBookmarksRouter({
   persistItem,
   deletePersistedItem
 }));
-
-app.get('/api/health', (req, res) => {
-  res.json({
-    ok: true,
-    mode: isMongoConnected.value ? 'mongodb' : 'demo',
-    aiConfigured: Boolean(process.env.GEMINI_API_KEY),
-    timestamp: new Date().toISOString()
-  });
-});
 
 app.get('/api/news', requireAuth, asyncHandler(async (req, res) => {
   const topic = req.query.topic === undefined ? 'world' : req.query.topic;
@@ -873,38 +836,12 @@ app.post('/api/auth/register', asyncHandler(async (req, res) => {
   });
 }));
 
-app.post('/api/auth/login', (req, res) => {
-  const { email, password } = req.body;
-
-  if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) {
-    return res.status(400).json({ message: 'Email and password are required.' });
-  }
-
-  const user = findUserByLoginIdentifier(email.trim());
-  if (!user) {
-    return res.status(401).json({ message: 'Invalid credentials.' });
-  }
-
-  const valid = bcrypt.compareSync(password, user.passwordHash);
-  if (!valid) {
-    return res.status(401).json({ message: 'Invalid credentials.' });
-  }
-
-  if (user.isActive === false) {
-    return res.status(403).json({ message: 'This account has been deactivated. Contact an administrator.' });
-  }
-
-  if (user.role === 'faculty' && user.facultyStatus !== 'approved') {
-    return res.status(403).json({
-      message: user.facultyStatus === 'rejected'
-        ? 'Your faculty registration was rejected. Contact the administrator.'
-        : 'Your faculty account is awaiting administrator approval.'
-    });
-  }
-
-  const token = createToken(user);
-  return res.json({ token, user: sanitizeUser(user) });
-});
+app.post('/api/auth/login', createLoginHandler({
+  findUser: findUserByLoginIdentifier,
+  comparePassword: (password, passwordHash) => bcrypt.compareSync(password, passwordHash),
+  createToken,
+  sanitizeUser
+}));
 
 app.get('/api/auth/me', requireAuth, (req, res) => {
   const user = findUserById(req.user.id);
@@ -2720,7 +2657,21 @@ const startServer = async () => {
     }
 
     if (isProduction) {
-      await ensureInitialAdmin();
+      const demoAccountsEnabled = process.env.ENABLE_PRODUCTION_DEMO_ACCOUNTS === 'true';
+      if (demoAccountsEnabled) {
+        const seedResult = await seedMissingProductionDemoAccounts({
+          enabled: true,
+          appState,
+          userModel: modelsByCollection.users,
+          demoUsers: seedUsers,
+          hashPassword: (password, rounds) => bcrypt.hashSync(password, rounds),
+          initialAdminEmail: process.env.INITIAL_ADMIN_EMAIL
+        });
+        if (seedResult.added) {
+          console.log(`Added ${seedResult.added} missing production demo account(s).`);
+        }
+      }
+      await ensureInitialAdmin({ allowDemoAccounts: demoAccountsEnabled });
     }
 
     httpServer.listen(PORT, () => {

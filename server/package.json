@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "test": "node --test src/config/env.test.js src/assignment-utils.test.js src/dashboard-utils.test.js src/food-utils.test.js src/admin-data.test.js src/ai-provider.test.js src/security-middleware.test.js src/routes/demo-payments.test.js src/routes/food-payments.test.js src/routes/complaints.test.js src/routes/campus-locations.test.js src/routes/admin-system.test.js src/routes/admin-management.test.js src/routes/productivity.test.js src/routes/attendance-roster.test.js src/routes/library-bookmarks.test.js"
+    "test": "node --test src/config/env.test.js src/assignment-utils.test.js src/dashboard-utils.test.js src/food-utils.test.js src/admin-data.test.js src/ai-provider.test.js src/security-middleware.test.js src/auth.test.js src/demo-account-seed.test.js src/routes/health.test.js src/routes/demo-payments.test.js src/routes/food-payments.test.js src/routes/complaints.test.js src/routes/campus-locations.test.js src/routes/admin-system.test.js src/routes/admin-management.test.js src/routes/productivity.test.js src/routes/attendance-roster.test.js src/routes/library-bookmarks.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
